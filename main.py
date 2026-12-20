@@ -1,0 +1,1026 @@
+# -*- coding: utf-8 -*-
+"""LEGENDA_917 — test yechish boti.
+
+Ishga tushirish:
+    pip install -r requirements.txt
+    python main.py
+"""
+from __future__ import annotations
+
+import html
+import json
+import logging
+import os
+import random
+import re
+import sqlite3
+import sys
+import threading
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Iterator
+
+from telegram import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Update,
+)
+from telegram.constants import ParseMode
+from telegram.error import BadRequest
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+    MessageHandler,
+    filters,
+)
+
+import config
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "bot.db"
+TESTS_PATH = BASE_DIR / "tests.json"
+
+logging.basicConfig(
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    level=logging.INFO,
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("legend_bot")
+
+
+# --------------------------------------------------------------------------
+# Test bazasi (tests.json)
+# --------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Question:
+    id: str
+    savol: str
+    variantlar: tuple[str, ...]
+    togri: int
+    izoh: str
+    kalit_sozlar: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Subject:
+    id: str
+    nomi: str
+    savollar: tuple[Question, ...]
+
+
+SUBJECTS: dict[str, Subject] = {}
+QUESTIONS: dict[tuple[str, str], Question] = {}
+
+_ID_RE = re.compile(r"^[a-z0-9_-]{1,20}$")
+
+
+def load_tests(path: Path) -> None:
+    """tests.json faylini o'qib, SUBJECTS va QUESTIONS ga yuklaydi."""
+    if not path.exists():
+        raise ValueError(f"{path.name} fayli topilmadi.")
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(
+            f"{path.name}: JSON xatosi ({e.lineno}-satr, {e.colno}-ustun): {e.msg}"
+        ) from e
+
+    if not isinstance(raw, dict) or not isinstance(raw.get("testlar"), list):
+        raise ValueError('Eng yuqori daraja {"testlar": [...]} ko\'rinishida bo\'lishi kerak.')
+
+    subjects: dict[str, Subject] = {}
+    questions: dict[tuple[str, str], Question] = {}
+
+    for si, s in enumerate(raw["testlar"], start=1):
+        joy = f"{si}-fan"
+        if not isinstance(s, dict):
+            raise ValueError(f"{joy}: obyekt bo'lishi kerak.")
+
+        sid = s.get("id")
+        if not isinstance(sid, str) or not _ID_RE.match(sid):
+            raise ValueError(
+                f'{joy}: "id" 1-20 ta belgidan iborat bo\'lishi kerak (a-z, 0-9, _ va -).'
+            )
+        if sid in subjects:
+            raise ValueError(f'{joy}: "{sid}" id takrorlangan.')
+
+        nomi = s.get("nomi")
+        if not isinstance(nomi, str) or not nomi.strip():
+            raise ValueError(f'{joy} ({sid}): "nomi" bo\'sh bo\'lmasligi kerak.')
+
+        savollar_xom = s.get("savollar")
+        if not isinstance(savollar_xom, list) or not savollar_xom:
+            raise ValueError(f'{joy} ({sid}): "savollar" bo\'sh bo\'lmagan ro\'yxat bo\'lishi kerak.')
+
+        savollar: list[Question] = []
+        ko_rilgan: set[str] = set()
+        for qi, q in enumerate(savollar_xom, start=1):
+            qjoy = f"{nomi} — {qi}-savol"
+            if not isinstance(q, dict):
+                raise ValueError(f"{qjoy}: obyekt bo'lishi kerak.")
+
+            qid = q.get("id")
+            if not isinstance(qid, str) or not _ID_RE.match(qid):
+                raise ValueError(
+                    f'{qjoy}: "id" 1-20 ta belgi (a-z, 0-9, _ va -) bo\'lishi kerak.'
+                )
+            if qid in ko_rilgan:
+                raise ValueError(f'{qjoy}: "{qid}" id fan ichida takrorlangan.')
+            ko_rilgan.add(qid)
+
+            savol = q.get("savol")
+            if not isinstance(savol, str) or not savol.strip():
+                raise ValueError(f'{qjoy}: "savol" bo\'sh bo\'lmasligi kerak.')
+
+            variantlar = q.get("variantlar")
+            if (
+                not isinstance(variantlar, list)
+                or not (2 <= len(variantlar) <= 10)
+                or not all(isinstance(v, str) and v.strip() for v in variantlar)
+            ):
+                raise ValueError(
+                    f'{qjoy}: "variantlar" 2 tadan 10 tagacha bo\'sh bo\'lmagan matnlardan iborat bo\'lishi kerak.'
+                )
+
+            togri_xom = q.get("togri")
+            if (
+                isinstance(togri_xom, str)
+                and len(togri_xom.strip()) == 1
+                and togri_xom.strip().isalpha()
+                and togri_xom.strip().isascii()
+            ):
+                togri = ord(togri_xom.strip().upper()) - ord("A")
+            elif isinstance(togri_xom, int) and not isinstance(togri_xom, bool):
+                togri = togri_xom
+            else:
+                raise ValueError(
+                    f'{qjoy}: "togri" raqam (0 dan boshlab) yoki harf (A, B, C...) bo\'lishi kerak.'
+                )
+            if not (0 <= togri < len(variantlar)):
+                raise ValueError(
+                    f'{qjoy}: "togri" variantlar soniga mos emas (0..{len(variantlar) - 1}).'
+                )
+
+            izoh = q.get("izoh", "")
+            if not isinstance(izoh, str):
+                raise ValueError(f'{qjoy}: "izoh" matn bo\'lishi kerak.')
+
+            kws = q.get("kalit_sozlar", [])
+            if not isinstance(kws, list) or not all(isinstance(k, str) for k in kws):
+                raise ValueError(f'{qjoy}: "kalit_sozlar" matnlar ro\'yxati bo\'lishi kerak.')
+
+            savollar.append(
+                Question(
+                    id=qid,
+                    savol=savol.strip(),
+                    variantlar=tuple(v.strip() for v in variantlar),
+                    togri=togri,
+                    izoh=izoh.strip(),
+                    kalit_sozlar=tuple(k.strip() for k in kws if k.strip()),
+                )
+            )
+            questions[(sid, qid)] = savollar[-1]
+
+        subjects[sid] = Subject(id=sid, nomi=nomi.strip(), savollar=tuple(savollar))
+
+    SUBJECTS.clear()
+    SUBJECTS.update(subjects)
+    QUESTIONS.clear()
+    QUESTIONS.update(questions)
+
+
+# --------------------------------------------------------------------------
+# Matn bilan ishlash
+# --------------------------------------------------------------------------
+def esc(text: object) -> str:
+    return html.escape(str(text), quote=False)
+
+
+def highlight(text: str, keywords: tuple[str, ...] | list[str]) -> str:
+    """Matn ichidagi kalit so'zlarni qalin (bold) qilib ajratib beradi."""
+    kws = sorted({k.strip() for k in keywords if k and k.strip()}, key=len, reverse=True)
+    if not kws:
+        return esc(text)
+
+    pattern = re.compile("|".join(re.escape(k) for k in kws), re.IGNORECASE)
+    parts: list[str] = []
+    pos = 0
+    for m in pattern.finditer(text):
+        parts.append(esc(text[pos:m.start()]))
+        parts.append(f"<b>{esc(m.group(0))}</b>")
+        pos = m.end()
+    parts.append(esc(text[pos:]))
+    return "".join(parts)
+
+
+def qisqa(matn: str, limit: int = 60) -> str:
+    matn = " ".join(str(matn).split())
+    return matn if len(matn) <= limit else matn[: limit - 1].rstrip() + "…"
+
+
+def harf(i: int) -> str:
+    """0 -> 'A', 1 -> 'B', ..."""
+    return chr(ord("A") + i)
+
+
+# --------------------------------------------------------------------------
+# Ma'lumotlar bazasi (data/bot.db)
+# --------------------------------------------------------------------------
+def _now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+@contextmanager
+def db() -> Iterator[sqlite3.Connection]:
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with db() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                user_id       INTEGER PRIMARY KEY,
+                username      TEXT,
+                first_name    TEXT,
+                registered_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS results (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id    INTEGER NOT NULL,
+                subject_id TEXT    NOT NULL,
+                correct    INTEGER NOT NULL,
+                total      INTEGER NOT NULL,
+                created_at TEXT    NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS mistakes (
+                user_id      INTEGER NOT NULL,
+                subject_id   TEXT    NOT NULL,
+                question_id  TEXT    NOT NULL,
+                wrong_count  INTEGER NOT NULL DEFAULT 1,
+                updated_at   TEXT    NOT NULL,
+                PRIMARY KEY (user_id, subject_id, question_id)
+            );
+            """
+        )
+
+
+def is_authorized(user_id: int) -> bool:
+    with db() as conn:
+        row = conn.execute("SELECT 1 FROM users WHERE user_id = ?", (user_id,)).fetchone()
+    return row is not None
+
+
+def authorize(user_id: int, username: str | None, first_name: str | None) -> None:
+    with db() as conn:
+        conn.execute(
+            """
+            INSERT INTO users (user_id, username, first_name, registered_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                username   = excluded.username,
+                first_name = excluded.first_name
+            """,
+            (user_id, username, first_name, _now()),
+        )
+
+
+def logout_user(user_id: int) -> None:
+    with db() as conn:
+        conn.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+
+
+def add_mistake(user_id: int, subject_id: str, question_id: str) -> None:
+    with db() as conn:
+        conn.execute(
+            """
+            INSERT INTO mistakes (user_id, subject_id, question_id, wrong_count, updated_at)
+            VALUES (?, ?, ?, 1, ?)
+            ON CONFLICT(user_id, subject_id, question_id) DO UPDATE SET
+                wrong_count = mistakes.wrong_count + 1,
+                updated_at  = excluded.updated_at
+            """,
+            (user_id, subject_id, question_id, _now()),
+        )
+
+
+def remove_mistake(user_id: int, subject_id: str, question_id: str) -> None:
+    with db() as conn:
+        conn.execute(
+            "DELETE FROM mistakes WHERE user_id = ? AND subject_id = ? AND question_id = ?",
+            (user_id, subject_id, question_id),
+        )
+
+
+def mistake_counts(user_id: int) -> list[sqlite3.Row]:
+    with db() as conn:
+        return conn.execute(
+            "SELECT subject_id, COUNT(*) AS n FROM mistakes WHERE user_id = ? GROUP BY subject_id",
+            (user_id,),
+        ).fetchall()
+
+
+def mistake_ids(user_id: int, subject_id: str) -> list[str]:
+    with db() as conn:
+        rows = conn.execute(
+            """
+            SELECT question_id FROM mistakes
+            WHERE user_id = ? AND subject_id = ?
+            ORDER BY wrong_count DESC, updated_at DESC
+            """,
+            (user_id, subject_id),
+        ).fetchall()
+    return [r["question_id"] for r in rows]
+
+
+def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None:
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO results (user_id, subject_id, correct, total, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, subject_id, correct, total, _now()),
+        )
+
+
+# --------------------------------------------------------------------------
+# Sessiya (foydalanuvchining joriy testi, xotirada saqlanadi)
+# --------------------------------------------------------------------------
+@dataclass
+class Session:
+    subject_id: str
+    mode: str  # "test" yoki "xato"
+    order: list[str]
+    idx: int = 0
+    correct: int = 0
+    wrong: int = 0
+    answered: bool = False
+
+
+SESSIONS: dict[int, Session] = {}
+
+
+# --------------------------------------------------------------------------
+# Xabarlar va klaviaturalar
+# --------------------------------------------------------------------------
+PAROL_SORASH = (
+    "🔐 <b>Kirish uchun parolni kiriting</b>\n\n"
+    "Parolni oddiy xabar qilib yuboring."
+)
+
+WELCOME = (
+    "✅ <b>Parol to'g'ri!</b>\n\n"
+    "Xush kelibsiz! Bu bot testlarni mashq qilish uchun mo'ljallangan.\n"
+    "Fan tanlang, savollarga javob bering — xato qilsangiz, sababi va kalit so'zlar ko'rsatiladi."
+)
+
+YORDAM = (
+    "ℹ️ <b>Yordam</b>\n\n"
+    "1. /start — botni ishga tushirish\n"
+    "2. Parolni kiriting\n"
+    "3. Fan tanlang va savollarga javob bering\n"
+    "4. Xato javobdan keyin izoh va kalit so'zlar chiqadi\n"
+    "5. ❗ <b>Xatolarim</b> — xato qilgan savollarni qayta ishlash\n"
+    "6. 📊 <b>Natijalarim</b> — statistika\n\n"
+    "Savollarni tahrirlash: <code>tests.json</code> fayli."
+)
+
+
+def menyu_matni() -> str:
+    if not SUBJECTS:
+        return (
+            "🏠 <b>Bosh menyu</b>\n\n"
+            "Hozircha testlar qo'shilmagan. <code>tests.json</code> fayliga savollar qo'shing."
+        )
+    return (
+        "🏠 <b>Bosh menyu</b>\n\n"
+        "📚 Fan tanlang va testni boshlang.\n"
+        "❗ <b>Xatolarim</b> bo'limida xato qilgan savollaringizni qayta ishlashingiz mumkin."
+    )
+
+
+def menyu_klaviaturasi() -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    subjects = list(SUBJECTS.values())
+    for i in range(0, len(subjects), 2):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    f"📘 {qisqa(s.nomi, 24)}",
+                    callback_data=f"subj:{s.id}",
+                )
+                for s in subjects[i:i + 2]
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton("📊 Natijalarim", callback_data="results"),
+            InlineKeyboardButton("❗ Xatolarim", callback_data="mistakes"),
+        ]
+    )
+    rows.append([InlineKeyboardButton("🚪 Chiqish", callback_data="logout")])
+    return InlineKeyboardMarkup(rows)
+
+
+def savol_matni(subject: Subject, session: Session, q: Question) -> str:
+    sarlavha = f"📘 <b>{esc(subject.nomi)}</b>"
+    if session.mode == "xato":
+        sarlavha += " · ❗ xatolar ustida ishlash"
+    qatorlar = [
+        sarlavha,
+        f"Savol {session.idx + 1}/{len(session.order)}",
+        "",
+        f"<b>{esc(q.savol)}</b>",
+        "",
+    ]
+    for i, v in enumerate(q.variantlar):
+        qatorlar.append(f"{harf(i)}) {esc(v)}")
+    return "\n".join(qatorlar)
+
+
+def savol_klaviaturasi(sid: str, session: Session, q: Question) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for i, v in enumerate(q.variantlar):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    qisqa(f"{harf(i)}) {v}", 60),
+                    callback_data=f"ans:{sid}:{session.idx}:{i}",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton("⏹ To'xtatish", callback_data="menu")])
+    return InlineKeyboardMarkup(rows)
+
+
+def natija_matni(q: Question, chosen: int) -> str:
+    qatorlar = ["", "──────────", ""]
+    if chosen == q.togri:
+        qatorlar.append("✅ <b>To'g'ri javob!</b>")
+        return "\n".join(qatorlar)
+
+    qatorlar.append("❌ <b>Xato javob</b>")
+    qatorlar.append("")
+    qatorlar.append(f"Sizning javobingiz: <s>{harf(chosen)}) {esc(q.variantlar[chosen])}</s>")
+    qatorlar.append(f"To'g'ri javob: ✅ <b>{harf(q.togri)}) {esc(q.variantlar[q.togri])}</b>")
+    qatorlar.append("")
+    qatorlar.append("📝 <b>Nega xato?</b>")
+    if q.izoh:
+        qatorlar.append(highlight(q.izoh, q.kalit_sozlar))
+    else:
+        qatorlar.append("Bu savol uchun izoh qo'shilmagan.")
+    if q.kalit_sozlar:
+        qatorlar.append("")
+        qatorlar.append(
+            "🔑 <b>Kalit so'zlar:</b> "
+            + ", ".join(f"<b>{esc(k)}</b>" for k in q.kalit_sozlar)
+        )
+    return "\n".join(qatorlar)
+
+
+def keyingi_klaviaturasi(sid: str, session: Session) -> InlineKeyboardMarkup:
+    oxirgi = session.idx + 1 >= len(session.order)
+    label = "🏁 Natijani ko'rish" if oxirgi else "➡️ Keyingi savol"
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton(label, callback_data=f"next:{sid}:{session.idx}")]]
+    )
+
+
+def foiz_hisobla(correct: int, total: int) -> int:
+    return round(100 * correct / total) if total else 0
+
+
+def baho(foiz: int) -> str:
+    if foiz >= 90:
+        return "Ajoyib natija! 🎉"
+    if foiz >= 70:
+        return "Yaxshi natija! 👍"
+    if foiz >= 50:
+        return "Yomon emas, yana mashq qiling 💪"
+    return "Xatolaringizni ❗ Xatolarim bo'limida takrorlang 📖"
+
+
+def xatolar_matni_va_klaviatura(uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    rows: list[tuple[Subject, int]] = []
+    jami = 0
+    for r in mistake_counts(uid):
+        sid = r["subject_id"]
+        subject = SUBJECTS.get(sid)
+        if subject is None:
+            continue
+        ids = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
+        if not ids:
+            continue
+        rows.append((subject, len(ids)))
+        jami += len(ids)
+
+    if not rows:
+        matn = (
+            "❗ <b>Xatolarim</b>\n\n"
+            "🎉 Hozircha xatolaringiz yo'q!\n"
+            "Test yechayotganda xato qilsangiz, savollar shu bo'limga tushadi va ularni qayta ishlashingiz mumkin."
+        )
+        return matn, InlineKeyboardMarkup(
+            [[InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")]]
+        )
+
+    matn = (
+        "❗ <b>Xatolarim</b>\n\n"
+        f"Jami xato savollar: <b>{jami}</b> ta\n\n"
+        "Fan tanlang — o'sha savollarni qayta ishlaysiz. "
+        "To'g'ri javob bersangiz, savol ro'yxatdan o'chib boradi."
+    )
+    tugmalar = [
+        [
+            InlineKeyboardButton(
+                f"📕 {qisqa(subject.nomi, 20)} ({n} ta)",
+                callback_data=f"mist:{subject.id}",
+            )
+        ]
+        for subject, n in rows
+    ]
+    tugmalar.append([InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")])
+    return matn, InlineKeyboardMarkup(tugmalar)
+
+
+def natijalar_matni(uid: int) -> str:
+    with db() as conn:
+        umumiy = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(correct), 0) AS c, COALESCE(SUM(total), 0) AS t "
+            "FROM results WHERE user_id = ?",
+            (uid,),
+        ).fetchone()
+        fanlar = conn.execute(
+            "SELECT subject_id, COUNT(*) AS n, SUM(correct) AS c, SUM(total) AS t, MAX(id) AS oxirgi "
+            "FROM results WHERE user_id = ? GROUP BY subject_id ORDER BY oxirgi DESC",
+            (uid,),
+        ).fetchall()
+
+    n, c, t = umumiy["n"], umumiy["c"], umumiy["t"]
+    if n == 0:
+        return (
+            "📊 <b>Natijalarim</b>\n\n"
+            "Hali birorta ham test yakunlanmagan.\n"
+            "Fan tanlab, testni yakunlaganingizdan so'ng natijalar shu yerda paydo bo'ladi."
+        )
+
+    qatorlar = [
+        "📊 <b>Natijalarim</b>",
+        "",
+        f"📝 Yakunlangan testlar: <b>{n}</b>",
+        f"✅ To'g'ri javoblar: <b>{c}</b>",
+        f"❌ Xato javoblar: <b>{t - c}</b>",
+        f"🎯 O'rtacha natija: <b>{foiz_hisobla(c, t)}%</b>",
+        "",
+        "📚 <b>Fanlar bo'yicha:</b>",
+    ]
+    for r in fanlar:
+        subject = SUBJECTS.get(r["subject_id"])
+        nomi = subject.nomi if subject else r["subject_id"]
+        qatorlar.append(
+            f"• {esc(nomi)} — {r['n']} marta · {foiz_hisobla(r['c'], r['t'])}%"
+        )
+    return "\n".join(qatorlar)
+
+
+# --------------------------------------------------------------------------
+# Telegram yordamchilari
+# --------------------------------------------------------------------------
+async def edit_or_send(
+    query, text: str, keyboard: InlineKeyboardMarkup | None = None
+) -> None:
+    try:
+        await query.edit_message_text(
+            text, reply_markup=keyboard, parse_mode=ParseMode.HTML
+        )
+        return
+    except BadRequest as e:
+        if "message is not modified" in str(e).lower():
+            return
+        log.warning("Xabarni tahrirlashda xatolik: %s", e)
+
+    try:
+        await query.message.chat.send_message(
+            text, reply_markup=keyboard, parse_mode=ParseMode.HTML
+        )
+    except Exception:
+        log.exception("Yangi xabar yuborishda xatolik")
+
+
+async def ensure_authorized(query) -> bool:
+    if is_authorized(query.from_user.id):
+        return True
+    await query.answer(
+        "Avval /start buyrug'ini yuborib, parolni kiriting.", show_alert=True
+    )
+    return False
+
+
+# --------------------------------------------------------------------------
+# Handlerlar
+# --------------------------------------------------------------------------
+async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Har safar /start bosilganda parol qaytadan so'raladi."""
+    user = update.effective_user
+    SESSIONS.pop(user.id, None)
+    logout_user(user.id)
+    await update.message.reply_text(PAROL_SORASH, parse_mode=ParseMode.HTML)
+
+
+async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(YORDAM, parse_mode=ParseMode.HTML)
+
+
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    text = (update.message.text or "").strip()
+
+    if not is_authorized(user.id):
+        if text.startswith("/"):
+            await update.message.reply_text(PAROL_SORASH, parse_mode=ParseMode.HTML)
+            return
+
+        if text == config.PASSWORD:
+            authorize(user.id, user.username, user.first_name)
+            await update.message.reply_text(
+                WELCOME + "\n\n" + menyu_matni(),
+                reply_markup=menyu_klaviaturasi(),
+                parse_mode=ParseMode.HTML,
+            )
+        else:
+            await update.message.reply_text(
+                "❌ <b>Parol xato.</b>\n\nQaytadan urinib ko'ring.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    if text.startswith("/"):
+        await update.message.reply_text(
+            menyu_matni(),
+            reply_markup=menyu_klaviaturasi(),
+            parse_mode=ParseMode.HTML,
+        )
+    else:
+        await update.message.reply_text(
+            "ℹ️ Savollarga javob berish uchun quyidagi tugmalardan foydalaning. "
+            "Menyuni qayta ochish uchun /start ni bosing.",
+            reply_markup=menyu_klaviaturasi(),
+            parse_mode=ParseMode.HTML,
+        )
+
+
+async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    try:
+        _, sid, idx_s, opt_s = query.data.split(":")
+        idx, opt = int(idx_s), int(opt_s)
+    except ValueError:
+        await query.answer("Noto'g'ri tugma.", show_alert=True)
+        return
+
+    session = SESSIONS.get(uid)
+    subject = SUBJECTS.get(sid)
+    if (
+        session is None
+        or subject is None
+        or session.subject_id != sid
+        or session.idx != idx
+        or session.answered
+    ):
+        await query.answer(
+            "Bu savol eskirgan. /start orqali yangi test boshlang.", show_alert=True
+        )
+        return
+
+    q = QUESTIONS.get((sid, session.order[idx]))
+    if q is None or not (0 <= opt < len(q.variantlar)):
+        await query.answer("Bu savol eskirgan.", show_alert=True)
+        return
+
+    await query.answer()
+    session.answered = True
+
+    if opt == q.togri:
+        session.correct += 1
+        if session.mode == "xato":
+            remove_mistake(uid, sid, q.id)
+    else:
+        session.wrong += 1
+        add_mistake(uid, sid, q.id)
+
+    matn = savol_matni(subject, session, q) + natija_matni(q, opt)
+    await edit_or_send(query, matn, keyingi_klaviaturasi(sid, session))
+
+
+async def on_next(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    try:
+        _, sid, idx_s = query.data.split(":")
+        idx = int(idx_s)
+    except ValueError:
+        await query.answer("Noto'g'ri tugma.", show_alert=True)
+        return
+
+    session = SESSIONS.get(uid)
+    subject = SUBJECTS.get(sid)
+    if (
+        session is None
+        or subject is None
+        or session.subject_id != sid
+        or session.idx != idx
+        or not session.answered
+    ):
+        await query.answer(
+            "Bu tugma endi faol emas. /start orqali yangi test boshlang.",
+            show_alert=True,
+        )
+        return
+
+    await query.answer()
+
+    if session.idx + 1 >= len(session.order):
+        await yakunlash(query, session, subject)
+        return
+
+    session.idx += 1
+    session.answered = False
+    q = QUESTIONS[(sid, session.order[session.idx])]
+    await edit_or_send(
+        query,
+        savol_matni(subject, session, q),
+        savol_klaviaturasi(sid, session, q),
+    )
+
+
+async def yakunlash(query, session: Session, subject: Subject) -> None:
+    uid = query.from_user.id
+    sid = subject.id
+    total = len(session.order)
+    correct = session.correct
+    foiz = foiz_hisobla(correct, total)
+    SESSIONS.pop(uid, None)
+
+    if session.mode == "test":
+        save_result(uid, sid, correct, total)
+        qatorlar = [
+            "🏁 <b>Test yakunlandi!</b>",
+            "",
+            f"📘 {esc(subject.nomi)}",
+            f"✅ To'g'ri: <b>{correct}</b>",
+            f"❌ Xato: <b>{total - correct}</b>",
+            f"📊 Natija: <b>{foiz}%</b>",
+            "",
+            baho(foiz),
+        ]
+        tugmalar = [
+            [InlineKeyboardButton("🔁 Qayta ishlash", callback_data=f"subj:{sid}")],
+            [
+                InlineKeyboardButton("❗ Xatolarim", callback_data="mistakes"),
+                InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
+            ],
+        ]
+    else:
+        qolgan = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
+        qatorlar = [
+            "🏁 <b>Xatolar ustida ishlash yakunlandi!</b>",
+            "",
+            f"📘 {esc(subject.nomi)}",
+            f"✅ To'g'ri: <b>{correct}</b>",
+            f"❌ Xato: <b>{total - correct}</b>",
+            f"📊 Natija: <b>{foiz}%</b>",
+        ]
+        if qolgan:
+            qatorlar.append("")
+            qatorlar.append(
+                f"📕 Qolgan xato savollar: <b>{len(qolgan)}</b> ta. Ularni yana takrorlashingiz mumkin."
+            )
+            tugmalar = [
+                [
+                    InlineKeyboardButton(
+                        f"🔁 Qolgan xatolarni takrorlash ({len(qolgan)} ta)",
+                        callback_data=f"mist:{sid}",
+                    )
+                ],
+                [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
+            ]
+        else:
+            qatorlar.append("")
+            qatorlar.append("🎉 Barcha xatolar tuzatildi!")
+            tugmalar = [
+                [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
+            ]
+
+    await edit_or_send(query, "\n".join(qatorlar), InlineKeyboardMarkup(tugmalar))
+
+
+async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    sid = query.data.split(":", 1)[1]
+    subject = SUBJECTS.get(sid)
+    if subject is None:
+        await query.answer("Bu fan topilmadi.", show_alert=True)
+        SESSIONS.pop(uid, None)
+        await edit_or_send(query, menyu_matni(), menyu_klaviaturasi())
+        return
+
+    ids = [q.id for q in subject.savollar]
+    if config.SHUFFLE_QUESTIONS and len(ids) > 1:
+        random.shuffle(ids)
+
+    session = Session(subject_id=sid, mode="test", order=ids)
+    SESSIONS[uid] = session
+    await query.answer()
+    q = QUESTIONS[(sid, ids[0])]
+    await edit_or_send(
+        query,
+        savol_matni(subject, session, q),
+        savol_klaviaturasi(sid, session, q),
+    )
+
+
+async def on_mistake_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    sid = query.data.split(":", 1)[1]
+    subject = SUBJECTS.get(sid)
+    ids = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
+
+    if subject is None or not ids:
+        await query.answer("Bu fan bo'yicha xato savollar qolmagan.", show_alert=True)
+        matn, kb = xatolar_matni_va_klaviatura(uid)
+        await edit_or_send(query, matn, kb)
+        return
+
+    session = Session(subject_id=sid, mode="xato", order=ids)
+    SESSIONS[uid] = session
+    await query.answer()
+    q = QUESTIONS[(sid, ids[0])]
+    await edit_or_send(
+        query,
+        savol_matni(subject, session, q),
+        savol_klaviaturasi(sid, session, q),
+    )
+
+
+async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    data = query.data
+    uid = query.from_user.id
+
+    if data == "logout":
+        SESSIONS.pop(uid, None)
+        logout_user(uid)
+        await query.answer()
+        await edit_or_send(
+            query,
+            "🚪 <b>Siz chiqdingiz.</b>\n\nQayta kirish uchun /start buyrug'ini yuboring va parolni kiriting.",
+            None,
+        )
+        return
+
+    if not await ensure_authorized(query):
+        return
+
+    await query.answer()
+
+    if data == "menu":
+        SESSIONS.pop(uid, None)
+        await edit_or_send(query, menyu_matni(), menyu_klaviaturasi())
+    elif data == "results":
+        await edit_or_send(
+            query,
+            natijalar_matni(uid),
+            InlineKeyboardMarkup(
+                [[InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")]]
+            ),
+        )
+    elif data == "mistakes":
+        matn, kb = xatolar_matni_va_klaviatura(uid)
+        await edit_or_send(query, matn, kb)
+
+
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    log.error("Kutilmagan xatolik", exc_info=context.error)
+    try:
+        if isinstance(update, Update) and update.effective_chat is not None:
+            await context.bot.send_message(
+                chat_id=update.effective_chat.id,
+                text="⚠️ Kutilmagan xatolik yuz berdi. Iltimos, /start buyrug'ini qayta yuboring.",
+            )
+    except Exception:
+        log.exception("Xatolik haqida xabar yuborib bo'lmadi")
+
+
+# --------------------------------------------------------------------------
+# Render / hosting uchun health-check server
+# --------------------------------------------------------------------------
+def start_health_server() -> None:
+    """Hosting PORT muhit o'zgaruvchisini bersa, kichik HTTP server ochadi.
+
+    Render Web Service talab qiladi: ilova 0.0.0.0:$PORT da tinglashi kerak.
+    Lokal kompyuterda PORT bo'lmasa, server ochilmaydi.
+    """
+    port = os.getenv("PORT")
+    if not port:
+        return
+
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class HealthHandler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write("LEGENDA_917 bot ishlayapti".encode("utf-8"))
+
+        def do_HEAD(self):  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, fmt, *args):
+            pass
+
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", int(port)), HealthHandler)
+    except Exception as e:  # pragma: no cover
+        log.warning("Health server ishga tushmadi (PORT=%s): %s", port, e)
+        return
+
+    threading.Thread(
+        target=server.serve_forever, name="health-server", daemon=True
+    ).start()
+    log.info("Health server %s-portda ishlayapti", port)
+
+
+# --------------------------------------------------------------------------
+# Ishga tushirish
+# --------------------------------------------------------------------------
+def main() -> None:
+    try:
+        load_tests(TESTS_PATH)
+    except ValueError as e:
+        print(f"XATO: tests.json faylida xatolik: {e}")
+        sys.exit(1)
+
+    if not config.BOT_TOKEN or ":" not in config.BOT_TOKEN:
+        print(
+            "XATO: BOT_TOKEN topilmadi. .env fayliga (lokalda) yoki hostingning "
+            "Environment Variables bo'limiga BOT_TOKEN ni kiriting."
+        )
+        sys.exit(1)
+
+    init_db()
+    log.info("Testlar yuklandi: %d fan, %d savol", len(SUBJECTS), len(QUESTIONS))
+    start_health_server()
+
+    app = Application.builder().token(config.BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("help", cmd_help))
+    app.add_handler(CallbackQueryHandler(on_answer, pattern=r"^ans:"))
+    app.add_handler(CallbackQueryHandler(on_next, pattern=r"^next:"))
+    app.add_handler(CallbackQueryHandler(on_subject, pattern=r"^subj:"))
+    app.add_handler(CallbackQueryHandler(on_mistake_subject, pattern=r"^mist:"))
+    app.add_handler(
+        CallbackQueryHandler(
+            on_menu_buttons, pattern=r"^(menu|results|mistakes|logout)$"
+        )
+    )
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_error_handler(on_error)
+
+    log.info("Bot ishga tushdi. To'xtatish uchun Ctrl+C bosing.")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,140 @@
+# LEGENDA_917 — test yechish boti
+
+Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
+
+## Bot qanday ishlaydi
+
+1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
+2. Parol: **`LEGENDA917`** (katta-kichik harf farqlanadi).
+3. Parol to'g'ri bo'lsa, bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `❗ Xatolarim`, `🚪 Chiqish`.
+4. Fan tanlanadi va savollar ketma-ket chiqadi (javoblar tugma orqali).
+5. Javob **to'g'ri** bo'lsa: `✅ To'g'ri javob!` va "Keyingi savol" tugmasi.
+6. Javob **xato** bo'lsa:
+   - sizning javobingiz va to'g'ri javob ko'rsatiladi;
+   - **📝 Nega xato?** — izoh chiqadi, unda `kalit_sozlar` avtomatik **qalin** qilib ajratiladi;
+   - **🔑 Kalit so'zlar** alohida ro'yxat bo'lib chiqadi.
+7. `❗ Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
+8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika.
+9. Test tugagach: to'g'ri/xato soni, foiz va baho chiqadi.
+10. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol so'raladi.
+
+## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
+
+Kerak: GitHub akkaunti (kodni repoga qo'yish uchun) va [Render](https://render.com) akkaunti (ikkalasi ham bepul).
+
+### Qo'lda (Dashboard orqali, 5 daqiqa)
+
+1. GitHub'da yangi repozitoriy yarating (masalan `legend_bot`). `C:\Users\aibro\legend_bot` ichidagi quyidagi fayllarni yuklang:
+   `main.py`, `config.py`, `tests.json`, `requirements.txt`, `render.yaml`, `.gitignore`, `deploy_render.py`.
+   (`data/`, `__pycache__/` va `.env` kerak emas — ularni yuklamang.)
+2. Render Dashboard → **New → Blueprint** → GitHub repo'ni ulang. `render.yaml` o'zi o'qiladi.
+   Yoki **New → Web Service** qilib qo'lda:
+   - Runtime: `Python`
+   - Build Command: `pip install -r requirements.txt`
+   - Start Command: `python main.py`
+   - Plan: `Free`
+   - Health Check Path: `/`
+   - Region: `Frankfurt`
+3. **Environment Variables** bo'limida:
+   - `BOT_TOKEN` = bot tokeni
+   - `PASSWORD` = `LEGENDA917`
+   - `SHUFFLE_QUESTIONS` = `0` (ixtiyoriy, `1` qilsangiz savollar aralashadi)
+4. **Deploy** ni bosing. Tayyor bo'lgach, sayt manzili beriladi: `https://legend-917-bot.onrender.com`.
+5. **Muhim (free plan):** Render bepul xizmat 15 daqiqa harakatsizlikdan keyin uxlab qoladi. Bot doim javob berishi uchun:
+   - [UptimeRobot](https://uptimerobot.com) yoki [cron-job.org](https://cron-job.org) da shu sayt manzilini har 5–10 daqiqada HTTP tekshirib turishga qo'ying; **yoki**
+   - Render'da pullik plan oling.
+6. Eslatma: bepul planda disk vaqtinchalik — har deploy/restartda statistika va "xatolar" tozalanadi. Savollar `tests.json` dan har doim qayta yuklanadi.
+
+### Render API orqali avtomatik (API key bilan)
+
+1. Render API key oling: Render Dashboard → Account Settings → **API Keys**.
+2. Kod GitHub repoga yuklangan bo'lsin.
+3. Kompyuterda:
+
+```powershell
+cd C:\Users\aibro\legend_bot
+python deploy_render.py --key rnd_XXXXXXXX --repo https://github.com/USERNAME/legend_bot
+```
+
+Skript Render'da Web Service yaratadi, `BOT_TOKEN` va `PASSWORD` ni o'zi kiritadi va sayt manzilini chiqaradi.
+
+Qo'shimcha parametrlar: `--branch main`, `--name legend-917-bot`, `--region frankfurt`, `--plan free`, `--password LEGENDA917`.
+Private repo bo'lsa, avval Render Dashboard'da GitHub akkauntini ulab, repo'ga ruxsat bering.
+
+## 2-usul: Windows'da avtomatik ishga tushirish (Render'siz, zaxira)
+
+1. Bir marta `pip install -r requirements.txt` bajaring.
+2. `windows_autostart\install_autostart.bat` faylini ikki marta bosing — endi kompyuter yoqilganda bot o'zi (yashirin oynada) ishga tushadi.
+3. O'chirish uchun: `windows_autostart\uninstall_autostart.bat`.
+4. Qo'lda ishga tushirish: `python main.py`.
+
+> ⚠️ **Render va Windows autostart'ni bir vaqtda ishlatmang!** Bitta token bilan ikkita bot ishlasa, Telegram `409 Conflict` xatosi beradi. Bittasini tanlang.
+
+## Savollarni qo'shish — `tests.json`
+
+Hozir `tests.json` ichida namunaviy savollar bor (Matematika, Ingliz tili, Tarix). Ularni o'zingizning testlaringiz bilan almashtiring yoki yangi fan qo'shing.
+
+```json
+{
+  "testlar": [
+    {
+      "id": "matematika",
+      "nomi": "Matematika",
+      "savollar": [
+        {
+          "id": "mat1",
+          "savol": "200 ning 15 foizi nechaga teng?",
+          "variantlar": ["15", "20", "25", "30"],
+          "togri": 3,
+          "izoh": "Sonning foizini topish uchun uni 0,15 ga ko'paytiramiz: 200 × 0,15 = 30.",
+          "kalit_sozlar": ["foizini", "0,15 ga ko'paytiramiz", "30"]
+        }
+      ]
+    }
+  ]
+}
+```
+
+| Maydon | Ma'nosi |
+|---|---|
+| `id` (fan) | Fanning qisqa ID si: faqat `a-z`, `0-9`, `_`, `-`, 1–20 belgi. |
+| `nomi` | Fanning ekranda chiqadigan nomi. |
+| `id` (savol) | Savolning fan ichidagi unikal ID si (1–20 belgi). |
+| `savol` | Savol matni. |
+| `variantlar` | 2 tadan 10 tagacha javob varianti (A, B, C, D...). |
+| `togri` | To'g'ri javob: `0` dan boshlangan tartib raqami (`0`=A, `1`=B, `2`=C, `3`=D) **yoki** harf: `"A"`, `"B"`, `"C"`, `"D"`. |
+| `izoh` | Xato javobdan keyin chiqadigan tushuntirish (nega xato). |
+| `kalit_sozlar` | `izoh` ichida avtomatik **qalin** qilib ko'rsatiladigan so'z/iboralar ro'yxati. |
+
+- JSON'ni tahrirlagach botni qayta ishga tushiring (Render'da: commit push → avtomatik deploy; lokalda: `Ctrl+C`, so'ng `python main.py`).
+- JSON'da xato bo'lsa, bot ishga tushmaydi va qaysi savolda xato ekanini aniq aytadi.
+- `kalit_sozlar` dagi so'z `izoh` matnida qanday bo'lsa, shundayligicha uchrashi kerak (katta/kichik harf farqi hisobga olinmaydi).
+
+## Sozlamalar — `.env` (lokal) yoki Environment Variables (Render)
+
+Token va parol kod ichida emas, `.env` faylida saqlanadi (u gitga qo'shilmaydi):
+
+```
+BOT_TOKEN=9079741565:AAF...
+PASSWORD=LEGENDA917
+SHUFFLE_QUESTIONS=0
+```
+
+- **Lokalda:** `C:\Users\aibro\legend_bot\.env` faylini tahrirlang.
+- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`.
+- `SHUFFLE_QUESTIONS=1` qilsangiz savollar tartibi aralashadi.
+- `config.py` avval hosting Environment Variables'ni, keyin `.env` faylini o'qiydi.
+
+> ⚠️ **Xavfsizlik:** `.env` faylini hech kimga bermang va gitga qo'shmang (`.gitignore` da allaqachon chiqarilgan). GitHub repo'ni **private** qiling. Token tarqalgan bo'lsa, @BotFather orqali `/revoke` qilib yangisini oling.
+
+## Fayllar
+
+- `main.py` — bot logikasi (+ Render uchun health-check server, `PORT` env bo'lsa).
+- `config.py` — sozlamalarni o'qiydi (Environment Variables + `.env`).
+- `.env` — token va parol (lokalda; gitga qo'shilmaydi).
+- `tests.json` — fanlar va savollar bazasi.
+- `requirements.txt` — kerakli kutubxona (`python-telegram-bot`).
+- `render.yaml` — Render Blueprint konfiguratsiyasi.
+- `deploy_render.py` — Render API orqali avtomatik joylash skripti.
+- `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
+- `data/bot.db` — foydalanuvchilar, natijalar va xatolar (SQLite, lokalda yaratiladi).

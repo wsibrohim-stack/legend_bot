@@ -1,0 +1,118 @@
+{
+  "testlar": [
+    {
+      "id": "matematika",
+      "nomi": "Matematika",
+      "savollar": [
+        {
+          "id": "mat1",
+          "savol": "200 ning 15 foizi nechaga teng?",
+          "variantlar": ["15", "20", "25", "30"],
+          "togri": 3,
+          "izoh": "Sonning foizini topish uchun uni 0,15 ga ko'paytiramiz: 200 × 0,15 = 30.",
+          "kalit_sozlar": ["foizini", "0,15 ga ko'paytiramiz", "30"]
+        },
+        {
+          "id": "mat2",
+          "savol": "3x + 5 = 20 tenglamani yeching. x nechaga teng?",
+          "variantlar": ["3", "5", "7", "15"],
+          "togri": 1,
+          "izoh": "Avval ikkala tomondan 5 ni ayiramiz: 3x = 15. So'ng ikkala tomonni 3 ga bo'lamiz: x = 5.",
+          "kalit_sozlar": ["5 ni ayiramiz", "3 ga bo'lamiz", "x = 5"]
+        },
+        {
+          "id": "mat3",
+          "savol": "Uchburchakning ichki burchaklari yig'indisi necha gradusga teng?",
+          "variantlar": ["90°", "180°", "270°", "360°"],
+          "togri": 1,
+          "izoh": "Har qanday uchburchakda uchta ichki burchak yig'indisi 180° ga teng. To'rtburchakda esa 360°.",
+          "kalit_sozlar": ["uchta ichki burchak", "180°"]
+        },
+        {
+          "id": "mat4",
+          "savol": "Kvadratning tomoni 6 sm. Uning yuzi qanchaga teng?",
+          "variantlar": ["12 sm²", "24 sm²", "36 sm²", "48 sm²"],
+          "togri": 2,
+          "izoh": "Kvadratning yuzi formulasi S = a². Tomoni 6 sm bo'lsa: S = 6² = 36 sm².",
+          "kalit_sozlar": ["S = a²", "6²", "36 sm²"]
+        },
+        {
+          "id": "mat5",
+          "savol": "0, 2, 4, 6, ... arifmetik progressiyaning 6-hadi nechaga teng?",
+          "variantlar": ["8", "10", "12", "14"],
+          "togri": 1,
+          "izoh": "Progressiyaning ayirmasi d = 2. n-had formulasi: aₙ = a₁ + (n − 1)d. Demak, a₆ = 0 + 5 × 2 = 10.",
+          "kalit_sozlar": ["ayirmasi d = 2", "aₙ = a₁ + (n − 1)d", "10"]
+        }
+      ]
+    },
+    {
+      "id": "ingliz",
+      "nomi": "Ingliz tili",
+      "savollar": [
+        {
+          "id": "eng1",
+          "savol": "Choose the correct form: She ___ to school every day.",
+          "variantlar": ["go", "goes", "going", "gone"],
+          "togri": 1,
+          "izoh": "Hozirgi oddiy zamonda uchinchi shaxs birlik (he, she, it) fe'liga -s qo'shiladi: she goes.",
+          "kalit_sozlar": ["uchinchi shaxs birlik", "-s qo'shiladi", "she goes"]
+        },
+        {
+          "id": "eng2",
+          "savol": "What is the past tense of the verb 'buy'?",
+          "variantlar": ["buyed", "bought", "boughted", "buying"],
+          "togri": 1,
+          "izoh": "'Buy' — noto'g'ri fe'l, uning o'tgan zamon shakli 'bought' bo'ladi.",
+          "kalit_sozlar": ["noto'g'ri fe'l", "bought"]
+        },
+        {
+          "id": "eng3",
+          "savol": "There ___ many books on the table.",
+          "variantlar": ["is", "are", "was", "be"],
+          "togri": 1,
+          "izoh": "Ko'plikdagi ot (books) bilan hozirgi zamonda 'are' ishlatiladi.",
+          "kalit_sozlar": ["ko'plikdagi ot", "are"]
+        },
+        {
+          "id": "eng4",
+          "savol": "I have lived in Tashkent ___ 2015.",
+          "variantlar": ["for", "from", "since", "at"],
+          "togri": 2,
+          "izoh": "Aniq boshlanish vaqti (2015) oldidan 'since' ishlatiladi. 'For' esa davomiylik bilan keladi: for ten years.",
+          "kalit_sozlar": ["boshlanish vaqti", "since", "davomiylik", "for"]
+        }
+      ]
+    },
+    {
+      "id": "tarix",
+      "nomi": "Tarix",
+      "savollar": [
+        {
+          "id": "tar1",
+          "savol": "O'zbekiston Respublikasining davlat mustaqilligi qachon e'lon qilindi?",
+          "variantlar": ["1989-yil 21-iyun", "1991-yil 31-avgust", "1991-yil 1-sentabr", "1992-yil 8-dekabr"],
+          "togri": 1,
+          "izoh": "Mustaqillik 1991-yil 31-avgustda e'lon qilingan. 1-sentabr esa Mustaqillik kuni sifatida nishonlanadi.",
+          "kalit_sozlar": ["1991-yil 31-avgust", "e'lon qilingan", "Mustaqillik kuni"]
+        },
+        {
+          "id": "tar2",
+          "savol": "Amir Temur saltanatining poytaxti qaysi shahar bo'lgan?",
+          "variantlar": ["Buxoro", "Samarqand", "Toshkent", "Xiva"],
+          "togri": 1,
+          "izoh": "Amir Temur davlatining poytaxti Samarqand shahri bo'lgan.",
+          "kalit_sozlar": ["poytaxti", "Samarqand"]
+        },
+        {
+          "id": "tar3",
+          "savol": "O'zbekiston Respublikasining amaldagi Konstitutsiyasi qachon qabul qilingan?",
+          "variantlar": ["1990-yil 20-iyun", "1991-yil 31-avgust", "1992-yil 8-dekabr", "1993-yil 8-dekabr"],
+          "togri": 2,
+          "izoh": "Amaldagi Konstitutsiya 1992-yil 8-dekabrda qabul qilingan. Shu sababli 8-dekabr Konstitutsiya kuni deb nishonlanadi.",
+          "kalit_sozlar": ["1992-yil 8-dekabrda", "Konstitutsiya kuni"]
+        }
+      ]
+    }
+  ]
+}

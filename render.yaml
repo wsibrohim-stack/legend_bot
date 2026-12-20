@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: legend-917-bot
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: PASSWORD
+        sync: false
+      - key: SHUFFLE_QUESTIONS
+        value: "0"
