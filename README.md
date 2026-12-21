@@ -41,8 +41,9 @@ Kerak: GitHub akkaunti (kodni repoga qo'yish uchun) va [Render](https://render.c
    - `SHUFFLE_QUESTIONS` = `0` (ixtiyoriy, `1` qilsangiz savollar aralashadi)
 4. **Deploy** ni bosing. Tayyor bo'lgach, sayt manzili beriladi: `https://legend-917-bot.onrender.com`.
 5. **Muhim (free plan):** Render bepul xizmat 15 daqiqa harakatsizlikdan keyin uxlab qoladi. Bot doim javob berishi uchun:
-   - [UptimeRobot](https://uptimerobot.com) yoki [cron-job.org](https://cron-job.org) da shu sayt manzilini har 5–10 daqiqada HTTP tekshirib turishga qo'ying; **yoki**
-   - Render'da pullik plan oling.
+   - Repodagi `.github/workflows/keepalive.yml` GitHub Actions orqali har 10 daqiqada `https://legend-917-bot.onrender.com/` manzilini ping qiladi (repo'da **Actions** yoqilgan bo'lsin);
+   - yoki [UptimeRobot](https://uptimerobot.com) / [cron-job.org](https://cron-job.org) da shu manzilni har 5-10 daqiqada HTTP tekshirib turishga qo'ying;
+   - yoki Render'da pullik plan oling.
 6. Eslatma: bepul planda disk vaqtinchalik — har deploy/restartda statistika va "xatolar" tozalanadi. Savollar `tests.json` dan har doim qayta yuklanadi.
 
 ### Render API orqali avtomatik (API key bilan)
@@ -140,6 +141,7 @@ SHUFFLE_QUESTIONS=0
 - `tests.json` — fanlar va savollar bazasi.
 - `requirements.txt` — kerakli kutubxona (`python-telegram-bot`).
 - `render.yaml` — Render Blueprint konfiguratsiyasi.
-- `deploy_render.py` — Render API orqali avtomatik joylash skripti.
+- `deploy_render.py` - Render API orqali avtomatik joylash skripti.
+- `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.
 - `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
 - `data/bot.db` — foydalanuvchilar, natijalar va xatolar (SQLite, lokalda yaratiladi).
