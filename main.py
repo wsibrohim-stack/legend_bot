@@ -377,40 +377,58 @@ SESSIONS: dict[int, Session] = {}
 # --------------------------------------------------------------------------
 # Xabarlar va klaviaturalar
 # --------------------------------------------------------------------------
+SUBJECT_IKONKALARI = {
+    "ingliz": "🇬🇧",
+    "dinshunoslik": "🕌",
+}
+
 PAROL_SORASH = (
-    "🔐 <b>Kirish uchun parolni kiriting</b>\n\n"
+    "✨ <b>LEGENDA 917</b>\n\n"
+    "🔐 <b>Kirish</b>\n"
     "Parolni oddiy xabar qilib yuboring."
 )
 
-WELCOME = (
-    "✅ <b>Parol to'g'ri!</b>\n\n"
-    "Xush kelibsiz! Bu bot testlarni mashq qilish uchun mo'ljallangan.\n"
-    "Fan tanlang, savollarga javob bering — xato qilsangiz, sababi va kalit so'zlar ko'rsatiladi."
-)
+WELCOME = "✅ <b>Parol to'g'ri!</b>"
 
 YORDAM = (
     "ℹ️ <b>Yordam</b>\n\n"
-    "1. /start — botni ishga tushirish\n"
-    "2. Parolni kiriting\n"
-    "3. Fan tanlang va savollarga javob bering\n"
-    "4. Xato javobdan keyin izoh va kalit so'zlar chiqadi\n"
-    "5. ❗ <b>Xatolarim</b> — xato qilgan savollarni qayta ishlash\n"
-    "6. 📊 <b>Natijalarim</b> — statistika\n\n"
-    "Savollarni tahrirlash: <code>tests.json</code> fayli."
+    "<b>Qanday foydalaniladi?</b>\n"
+    "1️⃣ /start — qaytadan kirish\n"
+    "2️⃣ Parolni yuboring\n"
+    "3️⃣ Fan tanlang\n"
+    "4️⃣ Javob variantini bosing\n"
+    "5️⃣ Xato bo'lsa — izoh va kalit so'zlarni o'qing\n\n"
+    "<b>Bo'limlar</b>\n"
+    "📊 <b>Natijalarim</b> — statistika va o'rtacha natija\n"
+    "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n\n"
+    "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
 
 
-def menyu_matni() -> str:
+def fan_ikonasi(subject: Subject) -> str:
+    return SUBJECT_IKONKALARI.get(subject.id, "📚")
+
+
+def progress_bar(foiz: int, kenglik: int = 10) -> str:
+    foiz = max(0, min(100, int(foiz)))
+    toldirilgan = round(foiz * kenglik / 100)
+    if foiz > 0 and toldirilgan == 0:
+        toldirilgan = 1
+    return "▰" * toldirilgan + "▱" * (kenglik - toldirilgan)
+
+
+def menyu_matni(ism: str | None = None) -> str:
+    qatorlar = ["🏠 <b>Bosh menyu</b>"]
+    if ism and ism.strip():
+        qatorlar.append(f"👋 Salom, <b>{esc(qisqa(ism.strip(), 24))}</b>!")
+    qatorlar.append("")
     if not SUBJECTS:
-        return (
-            "🏠 <b>Bosh menyu</b>\n\n"
+        qatorlar.append(
             "Hozircha testlar qo'shilmagan. <code>tests.json</code> fayliga savollar qo'shing."
         )
-    return (
-        "🏠 <b>Bosh menyu</b>\n\n"
-        "📚 Fan tanlang va testni boshlang.\n"
-        "❗ <b>Xatolarim</b> bo'limida xato qilgan savollaringizni qayta ishlashingiz mumkin."
-    )
+    else:
+        qatorlar.append("📚 <b>Fan tanlang</b> va testni boshlang.")
+    return "\n".join(qatorlar)
 
 
 def menyu_klaviaturasi() -> InlineKeyboardMarkup:
@@ -420,7 +438,7 @@ def menyu_klaviaturasi() -> InlineKeyboardMarkup:
         rows.append(
             [
                 InlineKeyboardButton(
-                    f"📘 {qisqa(s.nomi, 24)}",
+                    f"{fan_ikonasi(s)} {qisqa(s.nomi, 24)}",
                     callback_data=f"subj:{s.id}",
                 )
                 for s in subjects[i:i + 2]
@@ -429,65 +447,86 @@ def menyu_klaviaturasi() -> InlineKeyboardMarkup:
     rows.append(
         [
             InlineKeyboardButton("📊 Natijalarim", callback_data="results"),
-            InlineKeyboardButton("❗ Xatolarim", callback_data="mistakes"),
+            InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
         ]
     )
     rows.append([InlineKeyboardButton("🚪 Chiqish", callback_data="logout")])
     return InlineKeyboardMarkup(rows)
 
 
-def savol_matni(subject: Subject, session: Session, q: Question) -> str:
-    sarlavha = f"📘 <b>{esc(subject.nomi)}</b>"
-    if session.mode == "xato":
-        sarlavha += " · ❗ xatolar ustida ishlash"
+def savol_matni(
+    subject: Subject, session: Session, q: Question, tanlangan: int | None = None
+) -> str:
+    total = len(session.order)
+    foiz = round(100 * (session.idx + 1) / total) if total else 0
     qatorlar = [
-        sarlavha,
-        f"Savol {session.idx + 1}/{len(session.order)}",
-        "",
-        f"<b>{esc(q.savol)}</b>",
-        "",
+        f"{fan_ikonasi(subject)} <b>{esc(subject.nomi)}</b>",
+        f"<code>{progress_bar(foiz)}</code>  <b>{session.idx + 1}/{total}</b>",
     ]
-    for i, v in enumerate(q.variantlar):
-        qatorlar.append(f"{harf(i)}) {esc(v)}")
+    if session.mode == "xato":
+        qatorlar.append("🔁 <i>Xatolar ustida ishlash</i>")
+    qatorlar.extend(["", f"<b>{esc(q.savol)}</b>", ""])
+
+    if tanlangan is None:
+        for i, v in enumerate(q.variantlar):
+            qatorlar.append(f"<code>{harf(i)})</code>  {esc(v)}")
+        qatorlar.extend(["", "<i>Javobni tanlang 👇</i>"])
+    else:
+        for i, v in enumerate(q.variantlar):
+            if i == q.togri:
+                qatorlar.append(f"✅ <b>{harf(i)}) {esc(v)}</b>")
+            elif i == tanlangan:
+                qatorlar.append(f"❌ <s>{harf(i)}) {esc(v)}</s>")
+            else:
+                qatorlar.append(f"▫️ {harf(i)}) {esc(v)}")
     return "\n".join(qatorlar)
 
 
 def savol_klaviaturasi(sid: str, session: Session, q: Question) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
-    for i, v in enumerate(q.variantlar):
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    qisqa(f"{harf(i)}) {v}", 60),
-                    callback_data=f"ans:{sid}:{session.idx}:{i}",
-                )
-            ]
+    qator: list[InlineKeyboardButton] = []
+    for i, _ in enumerate(q.variantlar):
+        qator.append(
+            InlineKeyboardButton(
+                harf(i),
+                callback_data=f"ans:{sid}:{session.idx}:{i}",
+            )
         )
-    rows.append([InlineKeyboardButton("⏹ To'xtatish", callback_data="menu")])
+        if len(qator) == 5:
+            rows.append(qator)
+            qator = []
+    if qator:
+        rows.append(qator)
+    rows.append([InlineKeyboardButton("⏹ Testni to'xtatish", callback_data="menu")])
     return InlineKeyboardMarkup(rows)
 
 
 def natija_matni(q: Question, chosen: int) -> str:
-    qatorlar = ["", "──────────", ""]
     if chosen == q.togri:
-        qatorlar.append("✅ <b>To'g'ri javob!</b>")
-        return "\n".join(qatorlar)
+        return "\n".join(["", "", "━━━━━━━━━━━━━━", "", "✅ <b>To'g'ri javob!</b>"])
 
-    qatorlar.append("❌ <b>Xato javob</b>")
-    qatorlar.append("")
-    qatorlar.append(f"Sizning javobingiz: <s>{harf(chosen)}) {esc(q.variantlar[chosen])}</s>")
-    qatorlar.append(f"To'g'ri javob: ✅ <b>{harf(q.togri)}) {esc(q.variantlar[q.togri])}</b>")
-    qatorlar.append("")
-    qatorlar.append("📝 <b>Nega xato?</b>")
+    qatorlar = [
+        "",
+        "",
+        "━━━━━━━━━━━━━━",
+        "",
+        "❌ <b>Xato javob</b>",
+        "",
+        f"👤 Sizning javobingiz: <s>{harf(chosen)}) {esc(q.variantlar[chosen])}</s>",
+        f"✅ To'g'ri javob: <b>{harf(q.togri)}) {esc(q.variantlar[q.togri])}</b>",
+        "",
+        "💡 <b>Nega xato?</b>",
+        "",
+    ]
     if q.izoh:
-        qatorlar.append(highlight(q.izoh, q.kalit_sozlar))
+        qatorlar.append(f"<blockquote>{highlight(q.izoh, q.kalit_sozlar)}</blockquote>")
     else:
-        qatorlar.append("Bu savol uchun izoh qo'shilmagan.")
+        qatorlar.append("<blockquote>Bu savol uchun izoh qo'shilmagan.</blockquote>")
     if q.kalit_sozlar:
         qatorlar.append("")
         qatorlar.append(
             "🔑 <b>Kalit so'zlar:</b> "
-            + ", ".join(f"<b>{esc(k)}</b>" for k in q.kalit_sozlar)
+            + " · ".join(f"<b>{esc(k)}</b>" for k in q.kalit_sozlar)
         )
     return "\n".join(qatorlar)
 
@@ -510,8 +549,8 @@ def baho(foiz: int) -> str:
     if foiz >= 70:
         return "Yaxshi natija! 👍"
     if foiz >= 50:
-        return "Yomon emas, yana mashq qiling 💪"
-    return "Xatolaringizni ❗ Xatolarim bo'limida takrorlang 📖"
+        return "Yomon emas — yana mashq qiling! 💪"
+    return "Xatolarni «Xatolarim» bo'limida takrorlang 📖"
 
 
 def xatolar_matni_va_klaviatura(uid: int) -> tuple[str, InlineKeyboardMarkup]:
@@ -530,8 +569,8 @@ def xatolar_matni_va_klaviatura(uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
     if not rows:
         matn = (
-            "❗ <b>Xatolarim</b>\n\n"
-            "🎉 Hozircha xatolaringiz yo'q!\n"
+            "📕 <b>Xatolarim</b>\n\n"
+            "🎉 <b>Xatolaringiz yo'q!</b>\n"
             "Test yechayotganda xato qilsangiz, savollar shu bo'limga tushadi va ularni qayta ishlashingiz mumkin."
         )
         return matn, InlineKeyboardMarkup(
@@ -539,15 +578,14 @@ def xatolar_matni_va_klaviatura(uid: int) -> tuple[str, InlineKeyboardMarkup]:
         )
 
     matn = (
-        "❗ <b>Xatolarim</b>\n\n"
-        f"Jami xato savollar: <b>{jami}</b> ta\n\n"
-        "Fan tanlang — o'sha savollarni qayta ishlaysiz. "
-        "To'g'ri javob bersangiz, savol ro'yxatdan o'chib boradi."
+        "📕 <b>Xatolarim</b>\n\n"
+        f"🎯 Qayta ishlash kerak: <b>{jami}</b> ta savol\n"
+        "Fan tanlang — to'g'ri javob bersangiz, savol ro'yxatdan o'chadi."
     )
     tugmalar = [
         [
             InlineKeyboardButton(
-                f"📕 {qisqa(subject.nomi, 20)} ({n} ta)",
+                f"{fan_ikonasi(subject)} {qisqa(subject.nomi, 20)} · {n} ta",
                 callback_data=f"mist:{subject.id}",
             )
         ]
@@ -575,24 +613,31 @@ def natijalar_matni(uid: int) -> str:
         return (
             "📊 <b>Natijalarim</b>\n\n"
             "Hali birorta ham test yakunlanmagan.\n"
-            "Fan tanlab, testni yakunlaganingizdan so'ng natijalar shu yerda paydo bo'ladi."
+            "Fan tanlab, testni tugatganingizdan so'ng natijalar shu yerda paydo bo'ladi."
         )
 
+    ortacha = foiz_hisobla(c, t)
     qatorlar = [
         "📊 <b>Natijalarim</b>",
         "",
-        f"📝 Yakunlangan testlar: <b>{n}</b>",
+        "🎯 <b>Umumiy natija</b>",
+        f"<code>{progress_bar(ortacha)}</code>  <b>{ortacha}%</b>",
+        "",
         f"✅ To'g'ri javoblar: <b>{c}</b>",
         f"❌ Xato javoblar: <b>{t - c}</b>",
-        f"🎯 O'rtacha natija: <b>{foiz_hisobla(c, t)}%</b>",
-        "",
-        "📚 <b>Fanlar bo'yicha:</b>",
+        f"📝 Yakunlangan testlar: <b>{n}</b>",
     ]
+    if fanlar:
+        qatorlar.extend(["", "📚 <b>Fanlar bo'yicha</b>"])
     for r in fanlar:
         subject = SUBJECTS.get(r["subject_id"])
+        icon = fan_ikonasi(subject) if subject else "📚"
         nomi = subject.nomi if subject else r["subject_id"]
+        foiz = foiz_hisobla(r["c"], r["t"])
+        qatorlar.append("")
+        qatorlar.append(f"{icon} <b>{esc(nomi)}</b> — <b>{foiz}%</b>")
         qatorlar.append(
-            f"• {esc(nomi)} — {r['n']} marta · {foiz_hisobla(r['c'], r['t'])}%"
+            f"<code>{progress_bar(foiz)}</code>  {r['n']} ta test · {r['c']}/{r['t']} to'g'ri"
         )
     return "\n".join(qatorlar)
 
@@ -657,26 +702,27 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if text == config.PASSWORD:
             authorize(user.id, user.username, user.first_name)
             await update.message.reply_text(
-                WELCOME + "\n\n" + menyu_matni(),
+                WELCOME + "\n\n" + menyu_matni(user.first_name),
                 reply_markup=menyu_klaviaturasi(),
                 parse_mode=ParseMode.HTML,
             )
         else:
             await update.message.reply_text(
-                "❌ <b>Parol xato.</b>\n\nQaytadan urinib ko'ring.",
+                "❌ <b>Parol xato</b>\n\nQaytadan urinib ko'ring.",
                 parse_mode=ParseMode.HTML,
             )
         return
 
     if text.startswith("/"):
         await update.message.reply_text(
-            menyu_matni(),
+            menyu_matni(user.first_name),
             reply_markup=menyu_klaviaturasi(),
             parse_mode=ParseMode.HTML,
         )
     else:
         await update.message.reply_text(
-            "ℹ️ Savollarga javob berish uchun quyidagi tugmalardan foydalaning. "
+            "💡 <b>Eslatma</b>\n\n"
+            "Savollarga javob berish uchun tugmalardan foydalaning.\n"
             "Menyuni qayta ochish uchun /start ni bosing.",
             reply_markup=menyu_klaviaturasi(),
             parse_mode=ParseMode.HTML,
@@ -726,7 +772,7 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         session.wrong += 1
         add_mistake(uid, sid, q.id)
 
-    matn = savol_matni(subject, session, q) + natija_matni(q, opt)
+    matn = savol_matni(subject, session, q, opt) + natija_matni(q, opt)
     await edit_or_send(query, matn, keyingi_klaviaturasi(sid, session))
 
 
@@ -787,47 +833,53 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
         qatorlar = [
             "🏁 <b>Test yakunlandi!</b>",
             "",
-            f"📘 {esc(subject.nomi)}",
+            f"{fan_ikonasi(subject)} <b>{esc(subject.nomi)}</b>",
+            f"<code>{progress_bar(foiz)}</code>  <b>{foiz}%</b>",
+            "",
             f"✅ To'g'ri: <b>{correct}</b>",
             f"❌ Xato: <b>{total - correct}</b>",
-            f"📊 Natija: <b>{foiz}%</b>",
+            f"📝 Jami: <b>{total}</b>",
             "",
-            baho(foiz),
+            f"💬 <i>{baho(foiz)}</i>",
         ]
         tugmalar = [
-            [InlineKeyboardButton("🔁 Qayta ishlash", callback_data=f"subj:{sid}")],
+            [InlineKeyboardButton("🔁 Yana ishlash", callback_data=f"subj:{sid}")],
             [
-                InlineKeyboardButton("❗ Xatolarim", callback_data="mistakes"),
+                InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
                 InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
             ],
         ]
     else:
         qolgan = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
         qatorlar = [
-            "🏁 <b>Xatolar ustida ishlash yakunlandi!</b>",
+            "🔁 <b>Xatolar ustida ishlash yakunlandi!</b>",
             "",
-            f"📘 {esc(subject.nomi)}",
+            f"{fan_ikonasi(subject)} <b>{esc(subject.nomi)}</b>",
+            f"<code>{progress_bar(foiz)}</code>  <b>{foiz}%</b>",
+            "",
             f"✅ To'g'ri: <b>{correct}</b>",
             f"❌ Xato: <b>{total - correct}</b>",
-            f"📊 Natija: <b>{foiz}%</b>",
+            f"📝 Jami: <b>{total}</b>",
         ]
         if qolgan:
-            qatorlar.append("")
-            qatorlar.append(
-                f"📕 Qolgan xato savollar: <b>{len(qolgan)}</b> ta. Ularni yana takrorlashingiz mumkin."
+            qatorlar.extend(
+                [
+                    "",
+                    f"📕 Qolgan xato savollar: <b>{len(qolgan)}</b> ta",
+                    "Ularni yana takrorlashingiz mumkin.",
+                ]
             )
             tugmalar = [
                 [
                     InlineKeyboardButton(
-                        f"🔁 Qolgan xatolarni takrorlash ({len(qolgan)} ta)",
+                        f"🔁 Qolganlarini takrorlash ({len(qolgan)} ta)",
                         callback_data=f"mist:{sid}",
                     )
                 ],
                 [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
             ]
         else:
-            qatorlar.append("")
-            qatorlar.append("🎉 Barcha xatolar tuzatildi!")
+            qatorlar.extend(["", "🎉 <b>Barcha xatolar tuzatildi!</b>"])
             tugmalar = [
                 [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
             ]
@@ -846,7 +898,9 @@ async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if subject is None:
         await query.answer("Bu fan topilmadi.", show_alert=True)
         SESSIONS.pop(uid, None)
-        await edit_or_send(query, menyu_matni(), menyu_klaviaturasi())
+        await edit_or_send(
+            query, menyu_matni(query.from_user.first_name), menyu_klaviaturasi()
+        )
         return
 
     ids = [q.id for q in subject.savollar]
@@ -902,7 +956,8 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await query.answer()
         await edit_or_send(
             query,
-            "🚪 <b>Siz chiqdingiz.</b>\n\nQayta kirish uchun /start buyrug'ini yuboring va parolni kiriting.",
+            "👋 <b>Siz chiqdingiz</b>\n\n"
+            "Qayta kirish uchun /start buyrug'ini yuboring va parolni kiriting.",
             None,
         )
         return
@@ -914,7 +969,9 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if data == "menu":
         SESSIONS.pop(uid, None)
-        await edit_or_send(query, menyu_matni(), menyu_klaviaturasi())
+        await edit_or_send(
+            query, menyu_matni(query.from_user.first_name), menyu_klaviaturasi()
+        )
     elif data == "results":
         await edit_or_send(
             query,

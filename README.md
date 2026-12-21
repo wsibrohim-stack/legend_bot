@@ -6,17 +6,25 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
 2. Parol: **`LEGENDA917`** (katta-kichik harf farqlanadi).
-3. Parol to'g'ri bo'lsa, bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `❗ Xatolarim`, `🚪 Chiqish`.
-4. Fan tanlanadi va savollar ketma-ket chiqadi (javoblar tugma orqali).
-5. Javob **to'g'ri** bo'lsa: `✅ To'g'ri javob!` va "Keyingi savol" tugmasi.
+3. Parol to'g'ri bo'lsa, bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `🚪 Chiqish`.
+4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi.
+5. Javob **to'g'ri** bo'lsa: variant `✅` bilan belgilanadi, `✅ To'g'ri javob!` va "Keyingi savol" tugmasi chiqadi.
 6. Javob **xato** bo'lsa:
-   - sizning javobingiz va to'g'ri javob ko'rsatiladi;
-   - **📝 Nega xato?** — izoh chiqadi, unda `kalit_sozlar` avtomatik **qalin** qilib ajratiladi;
+   - xato variant `❌` va chizilgan holda, to'g'ri variant `✅` va qalin holda belgilanadi;
+   - sizning javobingiz va to'g'ri javob alohida ko'rsatiladi;
+   - **💡 Nega xato?** — izoh chiqadi, unda `kalit_sozlar` avtomatik **qalin** qilib ajratiladi;
    - **🔑 Kalit so'zlar** alohida ro'yxat bo'lib chiqadi.
-7. `❗ Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
+7. `📕 Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
 8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika.
-9. Test tugagach: to'g'ri/xato soni, foiz va baho chiqadi.
+9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz va baho chiqadi.
 10. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol so'raladi.
+11. `/help` — qisqacha qo'llanma.
+
+### Dizayn va profil
+
+- Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
+- Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
+- Bot profili: nomi `LEGENDA 917`, tavsif, `/start` va `/help` buyruqlari hamda avatar (`assets/avatar.png`).
 
 ## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
 
