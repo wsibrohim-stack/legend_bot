@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""LEGENDA_917 — test yechish boti.
+"""Bilim Testi — Telegram test yechish boti.
 
 Ishga tushirish:
     pip install -r requirements.txt
@@ -383,7 +383,7 @@ SUBJECT_IKONKALARI = {
 }
 
 PAROL_SORASH = (
-    "✨ <b>LEGENDA 917</b>\n\n"
+    "🎓 <b>Bilim Testi</b>\n\n"
     "🔐 <b>Kirish</b>\n"
     "Parolni oddiy xabar qilib yuboring."
 )
@@ -1017,7 +1017,7 @@ def start_health_server() -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write("LEGENDA_917 bot ishlayapti".encode("utf-8"))
+            self.wfile.write("Bilim Testi boti ishlayapti".encode("utf-8"))
 
         def do_HEAD(self):  # noqa: N802
             self.send_response(200)
@@ -1052,6 +1052,13 @@ def main() -> None:
         print(
             "XATO: BOT_TOKEN topilmadi. .env fayliga (lokalda) yoki hostingning "
             "Environment Variables bo'limiga BOT_TOKEN ni kiriting."
+        )
+        sys.exit(1)
+
+    if not config.PASSWORD:
+        print(
+            "XATO: PASSWORD topilmadi. .env fayliga (lokalda) yoki hostingning "
+            "Environment Variables bo'limiga PASSWORD ni kiriting."
         )
         sys.exit(1)
 

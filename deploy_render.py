@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Botni Render'ga API orqali joylashtirish.
+"""Test botini Render'ga API orqali joylashtirish.
 
 Kerak bo'ladi:
   1) Render API key — https://dashboard.render.com/u/user/settings#api-keys
@@ -19,8 +19,8 @@ Qo'shimcha parametrlar:
   --name legend-917-bot  # Render'dagi xizmat nomi
   --region frankfurt     # oregon, ohio, virginia, frankfurt, singapore
   --plan free            # free yoki pullik plan
-  --password LEGENDA917  # bot paroli
-  --token ...            # bot tokeni (bo'sh bo'lsa config.py dagi ishlatiladi)
+  --password <parol>     # bot kirish paroli (bo'sh bo'lsa .env / config dan olinadi)
+  --token ...            # bot tokeni (bo'sh bo'lsa .env / config dan olinadi)
 """
 from __future__ import annotations
 
@@ -72,14 +72,14 @@ def get_owner_id(key: str) -> str:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="LEGENDA_917 botini Render'ga joylash")
+    ap = argparse.ArgumentParser(description="Test botini Render'ga joylash")
     ap.add_argument("--key", default=os.getenv("RENDER_API_KEY", ""), help="Render API key")
     ap.add_argument("--repo", default=os.getenv("GIT_REPO_URL", ""), help="GitHub repo URL")
     ap.add_argument("--branch", default="main")
     ap.add_argument("--name", default="legend-917-bot")
     ap.add_argument("--region", default="frankfurt")
     ap.add_argument("--plan", default="free")
-    ap.add_argument("--password", default=os.getenv("PASSWORD", "LEGENDA917"))
+    ap.add_argument("--password", default=os.getenv("PASSWORD", ""), help="Bot kirish paroli")
     ap.add_argument("--token", default=os.getenv("BOT_TOKEN", ""))
     args = ap.parse_args()
 
@@ -97,16 +97,20 @@ def main() -> None:
         )
 
     token = args.token.strip()
-    if not token:
+    password = args.password.strip()
+    if not token or not password:
         try:
             sys.path.insert(0, str(BASE_DIR))
             import config  # type: ignore
 
-            token = config.BOT_TOKEN
+            token = token or config.BOT_TOKEN
+            password = password or config.PASSWORD
         except Exception:
-            token = ""
+            pass
     if not token:
-        raise SystemExit("BOT_TOKEN topilmadi: --token bering yoki config.py ni tekshiring.")
+        raise SystemExit("BOT_TOKEN topilmadi: --token bering yoki .env faylida BOT_TOKEN bo'lsin.")
+    if not password:
+        raise SystemExit("PASSWORD topilmadi: --password bering yoki .env faylida PASSWORD bo'lsin.")
 
     print("1) Workspace (owner) aniqlanmoqda...")
     owner_id = get_owner_id(key)
@@ -121,7 +125,7 @@ def main() -> None:
         "autoDeploy": "yes",
         "envVars": [
             {"key": "BOT_TOKEN", "value": token},
-            {"key": "PASSWORD", "value": args.password},
+            {"key": "PASSWORD", "value": password},
             {"key": "SHUFFLE_QUESTIONS", "value": "0"},
         ],
         "serviceDetails": {

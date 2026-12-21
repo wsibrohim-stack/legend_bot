@@ -7,7 +7,7 @@ Qiymatlar qayerdan olinadi (ustuvorlik tartibida):
 
 .env namunasi:
     BOT_TOKEN=123456:ABC...
-    PASSWORD=LEGENDA917
+    PASSWORD=<kuchli_parol>
     SHUFFLE_QUESTIONS=0
 """
 import os
@@ -39,8 +39,9 @@ _load_dotenv(os.path.join(BASE_DIR, ".env"))
 # @BotFather dan olingan token. Hech kimga bermang!
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-# /start bosilganda so'raladigan parol (katta-kichik harf farqlanadi)
-PASSWORD = os.getenv("PASSWORD", "LEGENDA917").strip()
+# /start bosilganda so'raladigan parol (katta-kichik harf farqlanadi).
+# Kodda saqlanmaydi: Render Environment Variables yoki lokal .env faylidan olinadi.
+PASSWORD = os.getenv("PASSWORD", "").strip()
 
 # Test savollarining tartibi har safar aralashtirilib berilsinmi?
 SHUFFLE_QUESTIONS = os.getenv("SHUFFLE_QUESTIONS", "0").strip().lower() in (

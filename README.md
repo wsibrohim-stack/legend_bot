@@ -1,11 +1,11 @@
-# LEGENDA_917 — test yechish boti
+# Bilim Testi — test yechish boti
 
 Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 ## Bot qanday ishlaydi
 
 1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
-2. Parol: **`LEGENDA917`** (katta-kichik harf farqlanadi).
+2. Parol: Render'dagi `PASSWORD` (yoki `.env` dagi `PASSWORD`) (katta-kichik harf farqlanadi).
 3. Parol to'g'ri bo'lsa, bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `🚪 Chiqish`.
 4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi.
 5. Javob **to'g'ri** bo'lsa: variant `✅` bilan belgilanadi, `✅ To'g'ri javob!` va "Keyingi savol" tugmasi chiqadi.
@@ -24,7 +24,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
 - Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
-- Bot profili: nomi `LEGENDA 917`, tavsif, `/start` va `/help` buyruqlari hamda avatar (`assets/avatar.png`).
+- Bot profili: nomi `Bilim Testi`, tavsif, `/start` va `/help` buyruqlari hamda avatar (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
 
 ## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
 
@@ -45,7 +45,7 @@ Kerak: GitHub akkaunti (kodni repoga qo'yish uchun) va [Render](https://render.c
    - Region: `Frankfurt`
 3. **Environment Variables** bo'limida:
    - `BOT_TOKEN` = bot tokeni
-   - `PASSWORD` = `LEGENDA917`
+   - `PASSWORD` = siz tanlagan kuchli parol
    - `SHUFFLE_QUESTIONS` = `0` (ixtiyoriy, `1` qilsangiz savollar aralashadi)
 4. **Deploy** ni bosing. Tayyor bo'lgach, sayt manzili beriladi: `https://legend-917-bot.onrender.com`.
 5. **Muhim (free plan):** Render bepul xizmat 15 daqiqa harakatsizlikdan keyin uxlab qoladi. Bot doim javob berishi uchun:
@@ -67,7 +67,7 @@ python deploy_render.py --key rnd_XXXXXXXX --repo https://github.com/USERNAME/le
 
 Skript Render'da Web Service yaratadi, `BOT_TOKEN` va `PASSWORD` ni o'zi kiritadi va sayt manzilini chiqaradi.
 
-Qo'shimcha parametrlar: `--branch main`, `--name legend-917-bot`, `--region frankfurt`, `--plan free`, `--password LEGENDA917`.
+Qo'shimcha parametrlar: `--branch main`, `--name legend-917-bot`, `--region frankfurt`, `--plan free`, `--password <parol>`.
 Private repo bo'lsa, avval Render Dashboard'da GitHub akkauntini ulab, repo'ga ruxsat bering.
 
 ## 2-usul: Windows'da avtomatik ishga tushirish (Render'siz, zaxira)
@@ -129,8 +129,8 @@ Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
 Token va parol kod ichida emas, `.env` faylida saqlanadi (u gitga qo'shilmaydi):
 
 ```
-BOT_TOKEN=9079741565:AAF...
-PASSWORD=LEGENDA917
+BOT_TOKEN=<bot_token>
+PASSWORD=<parol>
 SHUFFLE_QUESTIONS=0
 ```
 
