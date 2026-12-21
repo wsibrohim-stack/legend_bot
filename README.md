@@ -70,24 +70,29 @@ Private repo bo'lsa, avval Render Dashboard'da GitHub akkauntini ulab, repo'ga r
 
 > ⚠️ **Render va Windows autostart'ni bir vaqtda ishlatmang!** Bitta token bilan ikkita bot ishlasa, Telegram `409 Conflict` xatosi beradi. Bittasini tanlang.
 
-## Savollarni qo'shish — `tests.json`
+## Savollar bazasi — `tests.json`
 
-Hozir `tests.json` ichida namunaviy savollar bor (Matematika, Ingliz tili, Tarix). Ularni o'zingizning testlaringiz bilan almashtiring yoki yangi fan qo'shing.
+Hozir `tests.json` ichida 2 ta fan va jami 336 ta savol bor:
+
+- **Ingliz tili** (`ingliz`) — 136 ta test savoli;
+- **Dinshunoslik** (`dinshunoslik`) — 200 ta test savoli.
+
+Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
 
 ```json
 {
   "testlar": [
     {
-      "id": "matematika",
-      "nomi": "Matematika",
+      "id": "fan_id",
+      "nomi": "Fan nomi",
       "savollar": [
         {
-          "id": "mat1",
-          "savol": "200 ning 15 foizi nechaga teng?",
-          "variantlar": ["15", "20", "25", "30"],
-          "togri": 3,
-          "izoh": "Sonning foizini topish uchun uni 0,15 ga ko'paytiramiz: 200 × 0,15 = 30.",
-          "kalit_sozlar": ["foizini", "0,15 ga ko'paytiramiz", "30"]
+          "id": "savol1",
+          "savol": "Savol matni?",
+          "variantlar": ["1-variant", "2-variant", "3-variant", "4-variant"],
+          "togri": 2,
+          "izoh": "Xato javobdan keyin chiqadigan izoh.",
+          "kalit_sozlar": ["izoh", "kalit"]
         }
       ]
     }
