@@ -7,7 +7,9 @@ Ishga tushirish:
 """
 from __future__ import annotations
 
+import asyncio
 import html
+import io
 import json
 import logging
 import os
@@ -25,6 +27,7 @@ from typing import Iterator
 from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InputFile,
     Update,
 )
 from telegram.constants import ParseMode
@@ -259,6 +262,7 @@ def init_db() -> None:
                 user_id       INTEGER PRIMARY KEY,
                 username      TEXT,
                 first_name    TEXT,
+                full_name     TEXT,
                 registered_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS results (
@@ -277,8 +281,24 @@ def init_db() -> None:
                 updated_at   TEXT    NOT NULL,
                 PRIMARY KEY (user_id, subject_id, question_id)
             );
+            CREATE TABLE IF NOT EXISTS certificates (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id     INTEGER NOT NULL,
+                subject_id  TEXT    NOT NULL,
+                correct     INTEGER NOT NULL,
+                total       INTEGER NOT NULL,
+                percent     INTEGER NOT NULL,
+                cert_no     TEXT    NOT NULL DEFAULT '',
+                created_at  TEXT    NOT NULL
+            );
             """
         )
+        # Eski bazalarga full_name ustunini qo'shish
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "full_name" not in columns:
+            conn.execute("ALTER TABLE users ADD COLUMN full_name TEXT")
 
 
 def is_authorized(user_id: int) -> bool:
@@ -287,18 +307,34 @@ def is_authorized(user_id: int) -> bool:
     return row is not None
 
 
-def authorize(user_id: int, username: str | None, first_name: str | None) -> None:
+def authorize(
+    user_id: int,
+    username: str | None,
+    first_name: str | None,
+    full_name: str | None = None,
+) -> None:
     with db() as conn:
         conn.execute(
             """
-            INSERT INTO users (user_id, username, first_name, registered_at)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO users (user_id, username, first_name, full_name, registered_at)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 username   = excluded.username,
-                first_name = excluded.first_name
+                first_name = excluded.first_name,
+                full_name  = COALESCE(excluded.full_name, users.full_name)
             """,
-            (user_id, username, first_name, _now()),
+            (user_id, username, first_name, full_name, _now()),
         )
+
+
+def get_user_full_name(user_id: int) -> str | None:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT full_name FROM users WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    if row and row["full_name"]:
+        return str(row["full_name"])
+    return None
 
 
 def logout_user(user_id: int) -> None:
@@ -357,6 +393,34 @@ def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None
         )
 
 
+def save_certificate(
+    user_id: int, subject_id: str, correct: int, total: int, percent: int
+) -> str:
+    """Sertifikatni bazaga yozadi va noyob raqamini qaytaradi."""
+    now = datetime.now()
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO certificates (user_id, subject_id, correct, total, percent, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, subject_id, correct, total, percent, _now()),
+        )
+        cid = cur.lastrowid
+        cert_no = f"BT-{now:%Y%m%d}-{cid:04d}"
+        conn.execute("UPDATE certificates SET cert_no = ? WHERE id = ?", (cert_no, cid))
+    return cert_no
+
+
+def certificate_count(user_id: int) -> int:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS n FROM certificates WHERE user_id = ?", (user_id,)
+        ).fetchone()
+    return int(row["n"]) if row else 0
+
+
+SERTIFIKAT_CHEGARASI = 85
+
+
 # --------------------------------------------------------------------------
 # Sessiya (foydalanuvchining joriy testi, xotirada saqlanadi)
 # --------------------------------------------------------------------------
@@ -372,6 +436,8 @@ class Session:
 
 
 SESSIONS: dict[int, Session] = {}
+# Parol to'g'ri kiritilgandan keyin ism-familiya so'ralayotgan foydalanuvchilar
+PENDING_NAME: set[int] = set()
 
 
 # --------------------------------------------------------------------------
@@ -390,17 +456,27 @@ PAROL_SORASH = (
 
 WELCOME = "✅ <b>Parol to'g'ri!</b>"
 
+ISM_SORASH = (
+    "✅ <b>Parol to'g'ri!</b>\n\n"
+    "👤 <b>Ism va familyangizni kiriting</b>\n"
+    "Sertifikat uchun to'liq ism-familiya kiritish <b>majburiy</b>.\n\n"
+    "Ism va familyani bitta xabarda yozing.\n"
+    "Masalan: <code>Aziz Karimov</code>"
+)
+
 YORDAM = (
     "ℹ️ <b>Yordam</b>\n\n"
     "<b>Qanday foydalaniladi?</b>\n"
     "1️⃣ /start — qaytadan kirish\n"
     "2️⃣ Parolni yuboring\n"
-    "3️⃣ Fan tanlang\n"
-    "4️⃣ Javob variantini bosing\n"
-    "5️⃣ Xato bo'lsa — izoh va kalit so'zlarni o'qing\n\n"
+    "3️⃣ Ism va familyangizni kiriting (majburiy)\n"
+    "4️⃣ Fan tanlang\n"
+    "5️⃣ Javob variantini bosing\n"
+    "6️⃣ Xato bo'lsa — izoh va kalit so'zlarni o'qing\n\n"
     "<b>Bo'limlar</b>\n"
     "📊 <b>Natijalarim</b> — statistika va o'rtacha natija\n"
     "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n\n"
+    "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n\n"
     "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
 
@@ -639,6 +715,9 @@ def natijalar_matni(uid: int) -> str:
         qatorlar.append(
             f"<code>{progress_bar(foiz)}</code>  {r['n']} ta test · {r['c']}/{r['t']} to'g'ri"
         )
+    sertifikatlar = certificate_count(uid)
+    if sertifikatlar:
+        qatorlar.extend(["", f"🎓 Sertifikatlar: <b>{sertifikatlar}</b> ta"])
     return "\n".join(qatorlar)
 
 
@@ -670,9 +749,34 @@ async def ensure_authorized(query) -> bool:
     if is_authorized(query.from_user.id):
         return True
     await query.answer(
-        "Avval /start buyrug'ini yuborib, parolni kiriting.", show_alert=True
+        "Avval /start buyruqni yuborib, parol va ism-familiyani kiriting.",
+        show_alert=True,
     )
     return False
+
+
+_ISM_SOZI_RE = re.compile(r"^[^\W\d_]+(?:[-'‘’ʻʼ][^\W\d_]+)*$", re.UNICODE)
+
+
+def tozala_ism_familya(text: str | None) -> str | None:
+    """To'liq ism-familiyani tekshiradi; noto'g'ri bo'lsa None qaytaradi."""
+    raw = re.sub(r"\s+", " ", (text or "").strip())
+    if not (4 <= len(raw) <= 60):
+        return None
+    parts = raw.split(" ")
+    if not (2 <= len(parts) <= 5):
+        return None
+    if not all(_ISM_SOZI_RE.match(part) for part in parts):
+        return None
+    return raw
+
+
+def foydalanuvchi_ismi(user) -> str:
+    """Bazadagi to'liq ism-familiya, bo'lmasa Telegram ismi."""
+    full_name = get_user_full_name(user.id)
+    if full_name:
+        return full_name
+    return getattr(user, "full_name", None) or getattr(user, "first_name", None) or "O'quvchi"
 
 
 # --------------------------------------------------------------------------
@@ -682,6 +786,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Har safar /start bosilganda parol qaytadan so'raladi."""
     user = update.effective_user
     SESSIONS.pop(user.id, None)
+    PENDING_NAME.discard(user.id)
     logout_user(user.id)
     await update.message.reply_text(PAROL_SORASH, parse_mode=ParseMode.HTML)
 
@@ -699,13 +804,30 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await update.message.reply_text(PAROL_SORASH, parse_mode=ParseMode.HTML)
             return
 
-        if text == config.PASSWORD:
-            authorize(user.id, user.username, user.first_name)
+        # Parol to'g'ri bo'lgan, endi ism-familiya kutilayotgan holat
+        if user.id in PENDING_NAME:
+            full_name = tozala_ism_familya(text)
+            if full_name is None:
+                await update.message.reply_text(
+                    "❌ <b>Ism va familyani to'liq kiriting</b>\n\n"
+                    "Kamida ikkita so'z bo'lishi shart (ism va familya).\n"
+                    "Masalan: <code>Aziz Karimov</code>\n\n"
+                    "Faqat harflar, bo'sh joy, apostrof va chiziqchadan foydalaning.",
+                    parse_mode=ParseMode.HTML,
+                )
+                return
+            authorize(user.id, user.username, user.first_name, full_name)
+            PENDING_NAME.discard(user.id)
             await update.message.reply_text(
-                WELCOME + "\n\n" + menyu_matni(user.first_name),
+                WELCOME + "\n\n" + menyu_matni(full_name),
                 reply_markup=menyu_klaviaturasi(),
                 parse_mode=ParseMode.HTML,
             )
+            return
+
+        if text == config.PASSWORD:
+            PENDING_NAME.add(user.id)
+            await update.message.reply_text(ISM_SORASH, parse_mode=ParseMode.HTML)
         else:
             await update.message.reply_text(
                 "❌ <b>Parol xato</b>\n\nQaytadan urinib ko'ring.",
@@ -715,7 +837,7 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if text.startswith("/"):
         await update.message.reply_text(
-            menyu_matni(user.first_name),
+            menyu_matni(foydalanuvchi_ismi(user)),
             reply_markup=menyu_klaviaturasi(),
             parse_mode=ParseMode.HTML,
         )
@@ -820,6 +942,72 @@ async def on_next(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+async def sertifikat_yuborish(
+    query,
+    subject: Subject,
+    correct: int,
+    total: int,
+    foiz: int,
+    cert_no: str,
+    ism: str,
+) -> None:
+    """85%+ natija uchun sertifikat rasmini (yoki zaxira matnini) yuboradi."""
+    sana = datetime.now().strftime("%d.%m.%Y")
+    emoji = fan_ikonasi(subject)
+    fan = esc(subject.nomi)
+    ism_html = esc(ism)
+    caption = (
+        f"🎓 <b>Tabriklaymiz, {ism_html}!</b>\n\n"
+        f"Siz {emoji} <b>{fan}</b> fanidan <b>{foiz}%</b> natija bilan "
+        "sertifikat qo'lga kiritdingiz!\n\n"
+        f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
+        f"📜 Sertifikat raqami: <code>{esc(cert_no)}</code>"
+    )
+
+    png: bytes | None = None
+    try:
+        import certificate
+
+        png = await asyncio.to_thread(
+            certificate.generate_certificate_png,
+            ism,
+            subject.nomi,
+            foiz,
+            correct,
+            total,
+            cert_no,
+            sana,
+        )
+    except Exception:
+        log.exception("Sertifikat rasmini yaratib bo'lmadi")
+
+    if png:
+        try:
+            await query.message.reply_photo(
+                photo=InputFile(io.BytesIO(png), filename="sertifikat.png"),
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        except Exception:
+            log.exception("Sertifikat rasmini yuborib bo'lmadi")
+
+    # Rasm yaratilmasa yoki yuborilmasa — chiroyli matnli sertifikat
+    matn = (
+        "🎓 <b>SERTIFIKAT</b>\n\n"
+        f"<b>{ism_html}</b>\n\n"
+        f"{emoji} <b>{fan}</b> fanidan testni <b>{foiz}%</b> natija bilan "
+        "yakunlaganligi uchun taqdim etiladi.\n\n"
+        f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
+        f"📅 Sana: <b>{sana}</b>\n"
+        f"📜 Raqam: <code>{esc(cert_no)}</code>"
+    )
+    try:
+        await query.message.reply_text(matn, parse_mode=ParseMode.HTML)
+    except Exception:
+        log.exception("Sertifikat xabarini yuborib bo'lmadi")
+
+
 async def yakunlash(query, session: Session, subject: Subject) -> None:
     uid = query.from_user.id
     sid = subject.id
@@ -828,8 +1016,13 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
     foiz = foiz_hisobla(correct, total)
     SESSIONS.pop(uid, None)
 
+    sertifikat_bor = False
+    cert_no = ""
     if session.mode == "test":
         save_result(uid, sid, correct, total)
+        sertifikat_bor = foiz >= SERTIFIKAT_CHEGARASI
+        if sertifikat_bor:
+            cert_no = save_certificate(uid, sid, correct, total, foiz)
         qatorlar = [
             "🏁 <b>Test yakunlandi!</b>",
             "",
@@ -841,7 +1034,19 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
             f"📝 Jami: <b>{total}</b>",
             "",
             f"💬 <i>{baho(foiz)}</i>",
+            "",
         ]
+        if sertifikat_bor:
+            qatorlar.extend(
+                [
+                    "🎓 <b>Sertifikat qo'lga kiritildi!</b>",
+                    "Sertifikat rasmi pastda yuborildi. 👇",
+                ]
+            )
+        else:
+            qatorlar.append(
+                f"🎓 Sertifikat uchun <b>{SERTIFIKAT_CHEGARASI}%</b> va undan yuqori natija kerak."
+            )
         tugmalar = [
             [InlineKeyboardButton("🔁 Yana ishlash", callback_data=f"subj:{sid}")],
             [
@@ -886,6 +1091,12 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
 
     await edit_or_send(query, "\n".join(qatorlar), InlineKeyboardMarkup(tugmalar))
 
+    if sertifikat_bor:
+        ism = get_user_full_name(uid) or getattr(
+            query.from_user, "full_name", None
+        ) or getattr(query.from_user, "first_name", None) or "O'quvchi"
+        await sertifikat_yuborish(query, subject, correct, total, foiz, cert_no, ism)
+
 
 async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
@@ -899,7 +1110,9 @@ async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await query.answer("Bu fan topilmadi.", show_alert=True)
         SESSIONS.pop(uid, None)
         await edit_or_send(
-            query, menyu_matni(query.from_user.first_name), menyu_klaviaturasi()
+            query,
+            menyu_matni(foydalanuvchi_ismi(query.from_user)),
+            menyu_klaviaturasi(),
         )
         return
 
@@ -952,12 +1165,13 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if data == "logout":
         SESSIONS.pop(uid, None)
+        PENDING_NAME.discard(uid)
         logout_user(uid)
         await query.answer()
         await edit_or_send(
             query,
             "👋 <b>Siz chiqdingiz</b>\n\n"
-            "Qayta kirish uchun /start buyrug'ini yuboring va parolni kiriting.",
+            "Qayta kirish uchun /start buyrug'ini yuboring, parolni va ism-familiyani kiriting.",
             None,
         )
         return
@@ -970,7 +1184,7 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if data == "menu":
         SESSIONS.pop(uid, None)
         await edit_or_send(
-            query, menyu_matni(query.from_user.first_name), menyu_klaviaturasi()
+            query, menyu_matni(foydalanuvchi_ismi(query.from_user)), menyu_klaviaturasi()
         )
     elif data == "results":
         await edit_or_send(

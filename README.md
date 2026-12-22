@@ -6,7 +6,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
 2. Parol: Render'dagi `PASSWORD` (yoki `.env` dagi `PASSWORD`) (katta-kichik harf farqlanadi).
-3. Parol to'g'ri bo'lsa, bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `🚪 Chiqish`.
+3. Parol to'g'ri bo'lsa, **ism va familyani to'liq kiritish majburiy** (kamida 2 so'z, masalan: `Aziz Karimov`). Kiritilgach bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `🚪 Chiqish`.
 4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi.
 5. Javob **to'g'ri** bo'lsa: variant `✅` bilan belgilanadi, `✅ To'g'ri javob!` va "Keyingi savol" tugmasi chiqadi.
 6. Javob **xato** bo'lsa:
@@ -15,16 +15,18 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
    - **💡 Nega xato?** — izoh chiqadi, unda `kalit_sozlar` avtomatik **qalin** qilib ajratiladi;
    - **🔑 Kalit so'zlar** alohida ro'yxat bo'lib chiqadi.
 7. `📕 Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
-8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika.
+8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika va olingan sertifikatlar soni.
 9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz va baho chiqadi.
-10. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol so'raladi.
-11. `/help` — qisqacha qo'llanma.
+10. **🎓 Sertifikat:** testni **85% va undan yuqori** natija bilan yakunlasangiz, sertifikat beriladi. Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
+11. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
+12. `/help` — qisqacha qo'llanma.
 
 ### Dizayn va profil
 
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
 - Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
 - Bot profili: nomi `Bilim Testi`, tavsif, `/start` va `/help` buyruqlari hamda avatar (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
+- Sertifikat rasmi `certificate.py` tomonidan chiziladi (Pillow, `assets/fonts/` shriftlari); rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi.
 
 ## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
 
@@ -144,12 +146,14 @@ SHUFFLE_QUESTIONS=0
 ## Fayllar
 
 - `main.py` — bot logikasi (+ Render uchun health-check server, `PORT` env bo'lsa).
+- `certificate.py` — 85%+ natija uchun sertifikat rasmini (PNG) chizadi.
 - `config.py` — sozlamalarni o'qiydi (Environment Variables + `.env`).
 - `.env` — token va parol (lokalda; gitga qo'shilmaydi).
 - `tests.json` — fanlar va savollar bazasi.
-- `requirements.txt` — kerakli kutubxona (`python-telegram-bot`).
+- `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`).
+- `assets/avatar.png` — bot avatarı; `assets/fonts/` — sertifikat shriftlari (DejaVu).
 - `render.yaml` — Render Blueprint konfiguratsiyasi.
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
 - `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.
 - `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
-- `data/bot.db` — foydalanuvchilar, natijalar va xatolar (SQLite, lokalda yaratiladi).
+- `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar va sertifikatlar (SQLite, lokalda yaratiladi).
