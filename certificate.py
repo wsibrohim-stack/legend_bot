@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bilim Testi uchun sertifikat rasmini (PNG) generatsiya qiladi."""
+"""Meros Bilim uchun sertifikat rasmini (PNG) generatsiya qiladi."""
 from __future__ import annotations
 
 import io
@@ -366,11 +366,11 @@ def generate_certificate_png(
     # emblem (kitob + yulduz)
     _draw_book_emblem(td, cx, 112)
 
-    # BILIM TESTI
+    # MEROS BILIM
     font_brand = _font(FONT_SANS_BOLD, 24)
     _draw_plain_centered(
         td,
-        "BILIM TESTI",
+        "MEROS BILIM",
         font_brand,
         GOLD_LIGHT,
         cx,

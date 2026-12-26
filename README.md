@@ -1,4 +1,4 @@
-# Bilim Testi — test yechish boti
+# Meros Bilim — test yechish boti
 
 Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
@@ -27,8 +27,9 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
 - Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
-- Bot profili: nomi `Bilim Testi`, tavsif, `/start` va `/help` buyruqlari hamda avatar (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
-- Sertifikat rasmi `certificate.py` tomonidan chiziladi (Pillow, `assets/fonts/` shriftlari); rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi.
+- Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
+- Sertifikat rasmi `certificate.py` tomonidan chiziladi (Pillow, `assets/fonts/` shriftlari); rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
+- Sertifikat dizaynini GPT orqali qatlamma-qatlam o'zgartirish uchun tayyor promptlar: [`SERTIFIKAT_GPT_PROMPT.md`](SERTIFIKAT_GPT_PROMPT.md).
 
 ## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
 

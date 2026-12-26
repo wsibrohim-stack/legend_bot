@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Bilim Testi — Telegram test yechish boti.
+"""Meros Bilim — Telegram test yechish boti.
 
 Ishga tushirish:
     pip install -r requirements.txt
@@ -504,7 +504,7 @@ SUBJECT_IKONKALARI = {
 }
 
 PAROL_SORASH = (
-    "🎓 <b>Bilim Testi</b>\n\n"
+    "🎓 <b>Meros Bilim</b>\n\n"
     "🔐 <b>Kirish</b>\n"
     "Parolni oddiy xabar qilib yuboring."
 )
@@ -1556,7 +1556,7 @@ def start_health_server() -> None:
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write("Bilim Testi boti ishlayapti".encode("utf-8"))
+            self.wfile.write("Meros Bilim boti ishlayapti".encode("utf-8"))
 
         def do_HEAD(self):  # noqa: N802
             self.send_response(200)
