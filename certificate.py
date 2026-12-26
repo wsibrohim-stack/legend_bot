@@ -26,7 +26,6 @@ FONT_DIR = ASSETS_DIR / "fonts"
 TEMPLATE_PATH = ASSETS_DIR / "certificate_base.png"
 SIGNATURE_PATH = ASSETS_DIR / "signature.png"
 
-FONT_SCRIPT = FONT_DIR / "GreatVibes-Regular.ttf"
 FONT_HAND = FONT_DIR / "Caveat-Variable.ttf"
 FONT_SERIF_BOLD = FONT_DIR / "DejaVuSerif-Bold.ttf"
 FONT_SANS_BOLD = FONT_DIR / "DejaVuSans-Bold.ttf"
@@ -75,10 +74,6 @@ def _clean_name(name: str, max_len: int = 32) -> str:
     if len(text) > max_len:
         text = text[: max_len - 1].rstrip() + "…"
     return text
-
-
-def _name_uses_latin(name: str) -> bool:
-    return all(ord(ch) < 0x250 for ch in name if ch.isalpha())
 
 
 def _fit_font(
@@ -297,7 +292,7 @@ def generate_certificate_png(
     """
     if not TEMPLATE_PATH.exists():
         raise FileNotFoundError("Sertifikat shabloni topilmadi (assets/certificate_base.png).")
-    needed_fonts = (FONT_SCRIPT, FONT_HAND, FONT_SANS_BOLD, FONT_SERIF_BOLD)
+    needed_fonts = (FONT_HAND, FONT_SANS_BOLD, FONT_SERIF_BOLD)
     if not all(path.exists() for path in needed_fonts):
         raise FileNotFoundError("Sertifikat shriftlari topilmadi (assets/fonts).")
 
@@ -308,10 +303,10 @@ def generate_certificate_png(
 
     canvas = Image.open(TEMPLATE_PATH).convert("RGBA")
 
-    # 1) Ism-familiya — qo'lyozma shriftda, markazda.
-    name_path = FONT_SCRIPT if _name_uses_latin(name) else FONT_SERIF_BOLD
+    # 1) Ism-familiya — aniq serif shriftda, markazda. Bosh harflar (A, M ...)
+    #    yozuvda darhol ko'rinadigan katta harflar bo'lishi uchun shrift serif.
     name_font, name_bbox = _fit_font(
-        name_path, name, max_w=850, max_h=138, start=124, minimum=40
+        FONT_SERIF_BOLD, name, max_w=850, max_h=120, start=112, minimum=40
     )
     _draw_centered_text(canvas, name, name_font, name_bbox, NAVY, (987, 493))
 

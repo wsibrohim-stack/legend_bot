@@ -28,7 +28,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
 - Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
 - Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
-- Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism uchun `Great Vibes` qo'lyozma shrifti, sana uchun `Caveat` qo'lyozma shrifti, `assets/signature.png` imzosi, pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
+- Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism-familiya uchun `DejaVu Serif Bold` shrifti (ism va familyaning bosh harflari aniq katta harflar bo'lib ko'rinadi), sana uchun `Caveat` qo'lyozma shrifti, `assets/signature.png` imzosi, pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
 - Sana sertifikatda qo'lda yozilgandek ko'rinadi: har bir sertifikat raqami uchun uning joyi `±24` piksel o'ngga yoki chapga, biroz yuqori/pastga suriladi, qiyshiqligi va shrift qalinligi ham biroz o'zgaradi. Sana qiymatining o'zi (masalan `26.12.2026`) o'zgarmaydi va yozuv "SANA / DATE" chizig'i hamda bezaklar ichida qoladi; bir xil sertifikat har doim bir xil ko'rinadi.
 - Hurmat uchun ism-familiya har doim bosh harflar bilan saqlanadi va ko'rsatiladi: foydalanuvchi `abdug'aniyev muhammad` yoki `ABDUG'ANIYEV MUHAMMAD` deb kiritsa ham, bot, sertifikat va saytda `Abdug'aniyev Muhammad` ko'rinadi (chiziqchali qismlar ham: `abdul-aziz` → `Abdul-Aziz`). Bu `names.py` dagi `format_full_name()` orqali kiritishda, sertifikat yaratishda va saytda qo'llanadi.
 - Sertifikat raqami taxmin qilib bo'lmaydigan tasodifiy kod (`MB-` + 10 belgi, chalkashtiruvchi `I/L/O/U/0/1` belgilarisiz) sifatida yaratiladi. Har bir sertifikatda ism-familiya, fan, natija, sana va kod bazada saqlanadi.
@@ -177,7 +177,7 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 - `.env` — token va parol (lokalda; gitga qo'shilmaydi).
 - `tests.json` — fanlar va savollar bazasi.
 - `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`, `qrcode`).
-- `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/fonts/` — sertifikat shriftlari (`DejaVu` va `Great Vibes`).
+- `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/fonts/` — sertifikat shriftlari (`DejaVu Serif Bold` — ism-familiya, `Caveat` — sana, `DejaVu Sans Bold` — QR yozuvlari; `Great Vibes` hozircha ishlatilmaydi).
 - `assets/certificate_base.png` — tozalangan yangi sertifikat shabloni; `assets/certificate_template_original.png` — asl shablon nusxasi; `assets/signature.png` — imzo rasmi.
 - `sample_certificate.png`, `sample_certificate_ibrohim.png`, `certificate_abduganiyev_muhammad.png` — tayyor sertifikatlar (`MB-NAMUN-A0001`, `MB-SWVWD-S7M83`, `MB-3HXXS-YNR7M`).
 - `names.py` — ism-familiyadagi bosh harflarni katta qilish (`format_full_name`).
