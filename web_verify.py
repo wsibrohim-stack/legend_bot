@@ -7,6 +7,8 @@ sertifikatdagi QR kodni skanerlash orqali ko'rsatiladi.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 import json
 import os
@@ -41,7 +43,35 @@ FALLBACK_LOGO_PATH = ASSETS_DIR / "avatar.png"
 TZ_UZ = timezone(timedelta(hours=5))
 DEMO_CODE = "MB-NAMUN-A0001"
 VERIFY_JS_PATH = ASSETS_DIR / "verify.js"
-VERIFY_JS_URL = "/static/verify.js?v=3"  # JS o'zgarganda versiyani oshiring (brauzer keshi uchun)
+VERIFY_JS_URL = "/static/verify.js?v=4"  # JS o'zgarganda versiyani oshiring (brauzer keshi uchun)
+CERT_PREVIEW_PATH = ASSETS_DIR / "certificate_preview.jpg"
+CERT_PREVIEW_URL = "/static/certificate-preview.jpg"
+SITE_CSS_PATH = ASSETS_DIR / "site.css"
+
+# Kunduzgi/tungi rejim: sahifa chizilishidan oldin (FOUC bo'lmasligi uchun)
+# mavzu atributini o'rnatadigan kichik inline skript. CSP'da uning aniq
+# SHA-256 xeshi ruxsat etiladi (boshqa inline skriptlar taqiqlanadi).
+THEME_INIT_JS = (
+    "(function(){var t='dark';try{var v=window.localStorage.getItem('mb_theme');"
+    "if(v==='light'||v==='dark'){t=v;}}catch(e){}"
+    "document.documentElement.setAttribute('data-theme',t);"
+    "var m=document.querySelector('meta[name=theme-color]');"
+    "if(m){m.setAttribute('content',t==='light'?'#e9f1ff':'#05132d');}})();"
+)
+THEME_INIT_HASH = base64.b64encode(
+    hashlib.sha256(THEME_INIT_JS.encode("utf-8")).digest()
+).decode("ascii")
+
+
+def _read_asset(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+# Sayt uslublari alohida faylda (assets/site.css) — sahifaga inline joylanadi.
+CSS = _read_asset(SITE_CSS_PATH)
 CODE_RE = re.compile(r"^[A-Z0-9]{2,10}(?:-[A-Z0-9]{2,12}){1,4}$")
 MB_BODY_LEN = 10
 
@@ -366,17 +396,119 @@ def _seo_head(lang: str, title: str, path: str, description: str) -> str:
 
 
 def _top_nav(lang: str, path: str, indexable: bool) -> str:
+    """Yuqori paneldagi chap havola. Bo'sh bo'lsa ham .top-slot qoladi —
+    grid ustunlari siljib ketmasligi uchun."""
+    link = ""
     if path == "/about":
-        return (
+        link = (
             f'<a class="top-link" href="{_e(_home_href(lang))}">'
             f'<span aria-hidden="true">←</span> {_e(tr(lang, "nav_home"))}</a>'
         )
-    if indexable and path == "/":
-        return (
+    elif indexable and path == "/":
+        link = (
             f'<a class="top-link" href="{_e(_about_href(lang))}">'
             f'{_e(tr(lang, "nav_about"))}</a>'
         )
-    return ""
+    return f'<div class="top-slot">{link}{_theme_button(lang, "theme-toggle", "", _ICO_SUN + _ICO_MOON)}</div>'
+
+
+# --------------------------------------------------------------------------
+# Inline SVG ikonkalar (tashqi so'rovlarsiz, CSP img-src 'self' bilan mos)
+# --------------------------------------------------------------------------
+_ICO_CHECK = (
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" '
+    'stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+)
+_ICO_SHIELD = (
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><path d="M12 3l7 3v5.5c0 4.4-2.9 8.2-7 9.5-4.1-1.3-7-5.1-7-9.5V6z"/>'
+    '<path d="M8.8 12.3l2.3 2.3 4.3-4.5"/></svg>'
+)
+_ICO_CALENDAR = (
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/>'
+    '<path d="M8 3v4M16 3v4M3.5 10h17"/><path d="M8.5 14h3M8.5 17h6"/></svg>'
+)
+_ICO_QR = (
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.4"/>'
+    '<rect x="14" y="3.5" width="6.5" height="6.5" rx="1.4"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.4"/>'
+    '<path d="M14 14h3v3h-3zM19.5 14v.01M14 19.5h.01M17.5 17.5h3v3h-3z"/></svg>'
+)
+_ICO_HOME = (
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5"/>'
+    '<path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></svg>'
+)
+_ICO_INFO = (
+    '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/>'
+    '<path d="M12 11v6"/><circle cx="12" cy="7.6" r=".7" fill="currentColor" stroke="none"/></svg>'
+)
+_ICO_SUN = (
+    '<svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.2"/>'
+    '<path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5'
+    'M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5"/></svg>'
+)
+_ICO_MOON = (
+    '<svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false"><path d="M20.2 14.2A8.4 8.4 0 0 1 9.8 3.8 '
+    'a8.4 8.4 0 1 0 10.4 10.4z"/></svg>'
+)
+
+
+def _theme_button(lang: str, cls: str, extra_cls: str, inner: str) -> str:
+    """Kunduzgi/tungi rejim tugmasi. Bosilganda verify.js mavzuni almashtiradi
+    va localStorage['mb_theme'] ga saqlaydi; data-label-* esa ekran o'quvchi
+    uchun keyingi rejim nomini beradi."""
+    to_light = _e(tr(lang, "theme_to_light"))
+    to_dark = _e(tr(lang, "theme_to_dark"))
+    classes = f"{cls} {extra_cls}".strip()
+    return (
+        f'<button type="button" class="{classes}" data-theme-toggle '
+        f'data-label-light="{to_light}" data-label-dark="{to_dark}" '
+        f'aria-label="{to_light}" title="{to_light}">{inner}</button>'
+    )
+
+
+def _dock_html(lang: str, path: str, code: str = "") -> str:
+    """Faqat telefon/planshetda ko'rinadigan pastki dok (Liquid Glass Tab Bar).
+    Desktopda CSS uni yashiradi; sahifa strukturasi o'zgarmaydi."""
+    lang = normalize_lang(lang)
+    home_href = _e(_home_href(lang))
+    verify_href = _e(_home_href(lang) + "#code")
+    about_href = _e(_about_href(lang))
+    items = (
+        (home_href, _ICO_HOME, tr(lang, "nav_home"), path == "/" and not code),
+        (verify_href, _ICO_SHIELD, tr(lang, "dock_verify"), bool(code)),
+        (about_href, _ICO_INFO, tr(lang, "dock_about"), path == "/about"),
+    )
+    links = []
+    for href, icon, label, active in items:
+        cls = "dock-item active" if active else "dock-item"
+        aria = ' aria-current="page"' if active else ""
+        links.append(f'<a class="{cls}" href="{href}"{aria}>{icon}<span>{_e(label)}</span></a>')
+    theme_label = (
+        f'<span class="theme-label theme-label-day">{_e(tr(lang, "theme_day"))}</span>'
+        f'<span class="theme-label theme-label-night">{_e(tr(lang, "theme_night"))}</span>'
+    )
+    links.append(
+        _theme_button(lang, "dock-item dock-theme", "", _ICO_SUN + _ICO_MOON + theme_label)
+    )
+    return (
+        f'<nav class="dock" aria-label="{_e(tr(lang, "footer_nav_aria"))}">'
+        + "".join(links)
+        + "</nav>"
+    )
 
 
 def _support_html(lang: str) -> str:
@@ -392,14 +524,18 @@ def _support_html(lang: str) -> str:
     )
     return f"""
     <section class="support" aria-label="{_e(tr(lang, "support_aria"))}">
-      <h2 class="support-title">{_e(tr(lang, "support_title"))}</h2>
-      <p class="support-text">{_e(tr(lang, "support_text"))}</p>
-      <a class="btn-tg" id="tg-support" href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{tg_icon}<span>{_e(tr(lang, "support_btn"))}</span></a>
-      <p class="support-hint">{_e(tr(lang, "support_hint"))}</p>
-      <div class="dev-contact" id="dev-contact" hidden>
-        <span class="dev-label">{_e(tr(lang, "dev_label"))}</span>
-        <a class="btn-dev" id="dev-link" href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a>
+      <div class="support-copy">
+        <h2 class="support-title">{_e(tr(lang, "support_title"))}</h2>
+        <p class="support-text">{_e(tr(lang, "support_text"))}</p>
       </div>
+      <div class="support-action">
+        <a class="btn-tg" id="tg-support" href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{tg_icon}<span>{_e(tr(lang, "support_btn"))}</span></a>
+        <div class="dev-contact" id="dev-contact" hidden>
+          <span class="dev-label">{_e(tr(lang, "dev_label"))}</span>
+          <a class="btn-dev" id="dev-link" href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a>
+        </div>
+      </div>
+      <p class="support-hint">{_e(tr(lang, "support_hint"))}</p>
       <noscript>
         <p class="dev-noscript"><span class="dev-label">{_e(tr(lang, "dev_label"))}</span> <a class="dev-inline" href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a></p>
       </noscript>
@@ -459,24 +595,27 @@ def _page(
   <title>{_e(title)}</title>
   {seo}
   <link rel="icon" type="image/png" href="/static/logo.png">
+  <script>{THEME_INIT_JS}</script>
   <style>{CSS}</style>
 </head>
 <body>
   <div class="backdrop" aria-hidden="true"></div>
-  <main class="wrap">
-    <div class="topbar">{_top_nav(lang, path, indexable)}{_lang_switch(lang, code, path=lang_path)}</div>
-    <header class="brand">
-      <a class="brand-logo" href="{_e(_about_href(lang))}" aria-label="{_e(tr(lang, "about_logo_aria"))}" title="{_e(tr(lang, "nav_about"))}">
-        <img src="/static/logo.png" width="116" height="116" alt="{_e(tr(lang, "logo_alt"))}">
-      </a>
-      <div class="brand-text">
-        <span class="brand-name">MEROS BILIM {badge}</span>
-        <span class="brand-tag">{_e(tr(lang, "brand_tag"))}</span>
+  <div class="wrap">
+    <div class="topbar">
+      {_top_nav(lang, path, indexable)}
+      <div class="brand">
+        <a class="brand-logo" href="{_e(_about_href(lang))}" aria-label="{_e(tr(lang, "about_logo_aria"))}" title="{_e(tr(lang, "nav_about"))}">
+          <img src="/static/logo.png" width="36" height="36" alt="{_e(tr(lang, "logo_alt"))}">
+        </a>
+        <span class="brand-name">MEROS BILIM</span>
+        {badge}
       </div>
-    </header>
+      {_lang_switch(lang, code, path=lang_path)}
+    </div>
     {body}
     {_footer_html(lang)}
-  </main>
+  </div>
+  {_dock_html(lang, path, code)}
   <script src="{VERIFY_JS_URL}" defer></script>
 </body>
 </html>"""
@@ -500,32 +639,51 @@ def render_landing(
         else ""
     )
     body = f"""
-    <section class="card hero">
-      <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "eyebrow"))}</div>
-      <h1>{tr(lang, "h1")}</h1>
-      <p class="lead">{_e(tr(lang, "lead"))}</p>
-      {alert}
-      {_form_html(code, lang=lang, field_error=field_error or "", input_error=bool(field_error))}
-      <div class="security-note">
-        <span class="note-icon" aria-hidden="true">◆</span>
-        <span>{_e(tr(lang, "security_note"))}</span>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "eyebrow"))}</div>
+        <h1>{tr(lang, "h1")}</h1>
+        <p class="lead">{_e(tr(lang, "lead"))}</p>
+        <div class="verify-card">
+          {alert}
+          {_form_html(code, lang=lang, field_error=field_error or "", input_error=bool(field_error))}
+          <div class="security-note">
+            <span class="note-icon" aria-hidden="true">◆</span>
+            <span>{_e(tr(lang, "security_note"))}</span>
+          </div>
+        </div>
+      </div>
+      <div class="hero-art">
+        <div class="pass-preview">
+          <img src="{CERT_PREVIEW_URL}" width="1100" height="733" alt="{_e(tr(lang, "preview_alt"))}" decoding="async">
+        </div>
+        <div class="pass-chip">
+          <span class="chip-ico" aria-hidden="true">{_ICO_CHECK}</span>
+          <span class="chip-text"><strong>{_e(tr(lang, "chip_title"))}</strong><span>{_e(tr(lang, "chip_text"))}</span></span>
+        </div>
       </div>
     </section>
     <section class="info-grid" aria-label="{_e(tr(lang, "info_aria"))}">
       <article class="mini-card">
-        <span class="num">01</span>
-        <h2>{_e(tr(lang, "card1_title"))}</h2>
-        <p>{_e(tr(lang, "card1_text"))}</p>
+        <span class="ico" aria-hidden="true">{_ICO_SHIELD}</span>
+        <div class="mini-text">
+          <h2>{_e(tr(lang, "card1_title"))}</h2>
+          <p>{_e(tr(lang, "card1_text"))}</p>
+        </div>
       </article>
       <article class="mini-card">
-        <span class="num">02</span>
-        <h2>{_e(tr(lang, "card2_title"))}</h2>
-        <p>{_e(tr(lang, "card2_text"))}</p>
+        <span class="ico" aria-hidden="true">{_ICO_CALENDAR}</span>
+        <div class="mini-text">
+          <h2>{_e(tr(lang, "card2_title"))}</h2>
+          <p>{_e(tr(lang, "card2_text"))}</p>
+        </div>
       </article>
       <article class="mini-card">
-        <span class="num">03</span>
-        <h2>{_e(tr(lang, "card3_title"))}</h2>
-        <p>{_e(tr(lang, "card3_text"))}</p>
+        <span class="ico" aria-hidden="true">{_ICO_QR}</span>
+        <div class="mini-text">
+          <h2>{_e(tr(lang, "card3_title"))}</h2>
+          <p>{_e(tr(lang, "card3_text"))}</p>
+        </div>
       </article>
     </section>
     """
@@ -553,41 +711,48 @@ def render_about(lang: str = DEFAULT_LANG) -> str:
         f'        <li>{_e(tr(lang, f"about_offer_{i}"))}</li>' for i in range(1, 6)
     )
     body = f"""
-    <section class="card about-hero">
-      <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "about_eyebrow"))}</div>
-      <h1>{tr(lang, "about_h1")}</h1>
-      <p class="lead">{_e(tr(lang, "about_lead"))}</p>
+    <section class="about-hero">
+      <div class="about-app">
+        <div class="app-icon">
+          <img src="/static/logo.png" width="108" height="108" alt="{_e(tr(lang, "logo_alt"))}" decoding="async">
+        </div>
+        <div class="about-app-text">
+          <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "about_eyebrow"))}</div>
+          <h1>{tr(lang, "about_h1")}</h1>
+          <p class="lead">{_e(tr(lang, "about_lead"))}</p>
+        </div>
+      </div>
       <div class="facts" aria-label="{_e(tr(lang, "about_facts_aria"))}">
 {facts}
       </div>
     </section>
-    <section class="card about-section">
+    <section class="glass about-section">
       <h2>{_e(tr(lang, "about_who_title"))}</h2>
       <p>{_e(tr(lang, "about_who_p1"))}</p>
       <p>{_e(tr(lang, "about_who_p2"))}</p>
     </section>
-    <section class="card about-section">
+    <section class="glass about-section">
       <h2>{_e(tr(lang, "about_what_title"))}</h2>
       <ul class="about-list">
 {offers}
       </ul>
     </section>
     <div class="about-two">
-      <section class="card about-section">
+      <section class="glass about-section">
         <h2>{_e(tr(lang, "about_cert_title"))}</h2>
         <p>{_e(tr(lang, "about_cert_p1"))}</p>
         <p>{_e(tr(lang, "about_cert_p2"))}</p>
       </section>
-      <section class="card about-section">
+      <section class="glass about-section">
         <h2>{_e(tr(lang, "about_verify_title"))}</h2>
         <p>{_e(tr(lang, "about_verify_p1"))}</p>
       </section>
     </div>
-    <section class="card about-section">
+    <section class="glass about-section">
       <h2>{_e(tr(lang, "about_security_title"))}</h2>
       <p>{_e(tr(lang, "about_security_p1"))}</p>
     </section>
-    <section class="card about-section">
+    <section class="glass about-section">
       <h2>{_e(tr(lang, "about_contacts_title"))}</h2>
       <dl class="about-dl">
         <div><dt>{_e(tr(lang, "about_c_org"))}</dt><dd>{_e(tr(lang, "about_c_org_v"))}</dd></div>
@@ -666,7 +831,7 @@ def render_certificate(record: dict, lang: str = DEFAULT_LANG) -> str:
     reason = reason_text(record, lang)
     score_detail = tr(lang, "score_detail").format(correct=correct, total=total)
     body = f"""
-    <section class="card result">
+    <section class="result">
       <div class="seal" aria-hidden="true"><span>✓</span></div>
       <div class="status-pill ok">{_e(tr(lang, "result_badge"))}</div>
       <p class="kicker">{_e(tr(lang, "holder_kicker"))}</p>
@@ -719,7 +884,7 @@ def render_error(
         f'<p class="hint center">{_e(retry_after)}</p>' if retry_after else ""
     )
     body = f"""
-    <section class="card result error-card">
+    <section class="result error-card">
       <div class="seal error-seal" aria-hidden="true"><span>×</span></div>
       <div class="status-pill err">{_e(tr(lang, "error_badge"))}</div>
       <h1 class="error-title">{_e(title)}</h1>
@@ -741,681 +906,6 @@ def render_404(lang: str = DEFAULT_LANG) -> str:
         tr(lang, "page404_message"),
         lang=lang,
     )
-
-
-CSS = """
-:root {
-  --navy-0: #031026;
-  --navy-1: #071b3d;
-  --navy-2: #0b2a5b;
-  --gold: #d4af37;
-  --gold-light: #f6e0a2;
-  --gold-deep: #b88928;
-  --cream: #f7f3e8;
-  --text: #eef3ff;
-  --muted: #a9bbdc;
-  --ok: #7fe0b0;
-  --error: #ff9d9d;
-}
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  min-height: 100vh;
-  color: var(--text);
-  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  background:
-    radial-gradient(900px 420px at 50% -8%, rgba(212, 175, 55, 0.20), transparent 65%),
-    radial-gradient(800px 600px at 8% 22%, rgba(35, 84, 170, 0.34), transparent 62%),
-    radial-gradient(760px 600px at 96% 82%, rgba(15, 61, 133, 0.42), transparent 62%),
-    linear-gradient(160deg, #020c1e 0%, #051633 46%, #031026 100%);
-  background-attachment: fixed;
-  line-height: 1.55;
-  overflow-x: hidden;
-}
-.backdrop {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.32;
-  background-image:
-    linear-gradient(rgba(212, 175, 55, 0.10) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(212, 175, 55, 0.10) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(circle at 50% 25%, black 0%, transparent 72%);
-  -webkit-mask-image: radial-gradient(circle at 50% 25%, black 0%, transparent 72%);
-}
-.wrap {
-  position: relative;
-  width: min(100% - 32px, 880px);
-  margin: 0 auto;
-  padding: 34px 0 36px;
-}
-.topbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 10px;
-}
-.lang-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.34);
-  background: rgba(3, 16, 38, 0.72);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-.lang-switch a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 54px;
-  height: 34px;
-  padding: 0 13px;
-  border-radius: 999px;
-  color: #c4d2ec;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  line-height: 1;
-  text-decoration: none;
-  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
-}
-.lang-switch a:hover {
-  color: #fffaf0;
-  background: rgba(212, 175, 55, 0.14);
-}
-.lang-switch a.active {
-  color: #07162f;
-  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
-  box-shadow: 0 4px 12px rgba(201, 151, 50, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-.brand { text-align: center; margin-bottom: 24px; }
-.brand-logo { display: inline-block; border-radius: 50%; line-height: 0; }
-.brand-logo img {
-  display: block;
-  width: 116px;
-  height: 116px;
-  border-radius: 50%;
-  border: 2px solid rgba(246, 224, 162, 0.85);
-  box-shadow: 0 0 0 6px rgba(212, 175, 55, 0.12), 0 18px 45px rgba(0, 0, 0, 0.55);
-  background: #04122b;
-}
-.brand-text { margin-top: 14px; display: flex; flex-direction: column; gap: 5px; }
-.brand-name {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(22px, 4.5vw, 31px);
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: var(--gold-light);
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-}
-.brand-tag {
-  font-size: 11px;
-  letter-spacing: 0.34em;
-  color: #c4d2ec;
-  text-transform: uppercase;
-}
-.card {
-  position: relative;
-  overflow: hidden;
-  padding: clamp(24px, 5vw, 46px);
-  border-radius: 24px;
-  border: 1px solid rgba(212, 175, 55, 0.58);
-  background: linear-gradient(180deg, rgba(12, 38, 84, 0.92), rgba(4, 18, 43, 0.97));
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 9px;
-  border: 1px solid rgba(212, 175, 55, 0.16);
-  border-radius: 16px;
-  pointer-events: none;
-}
-.card > * { position: relative; }
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  padding: 7px 14px;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.42);
-  color: var(--gold-light);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  margin-bottom: 20px;
-  background: rgba(212, 175, 55, 0.07);
-}
-.eyebrow .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--gold-light);
-  box-shadow: 0 0 10px rgba(246, 224, 162, 0.9);
-}
-h1 {
-  margin: 0 0 14px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 700;
-  font-size: clamp(32px, 6vw, 52px);
-  line-height: 1.08;
-  letter-spacing: -0.01em;
-  color: #fffaf0;
-}
-h1 em { font-style: italic; color: var(--gold-light); }
-.lead { margin: 0 0 26px; color: #c9d6ef; font-size: clamp(15px, 2.4vw, 17px); max-width: 680px; }
-.lead.small { font-size: 15px; margin-bottom: 24px; }
-.verify-form { margin: 0 0 20px; }
-.verify-form label {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--gold-light);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-.form-row { display: flex; gap: 12px; flex-wrap: wrap; }
-input[type="text"] {
-  flex: 1 1 260px;
-  min-width: 0;
-  height: 56px;
-  padding: 0 18px;
-  border-radius: 14px;
-  border: 1px solid rgba(212, 175, 55, 0.42);
-  background: rgba(2, 13, 33, 0.78);
-  color: #fffaf0;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-input[type="text"]::placeholder { color: #7f93b8; font-weight: 500; letter-spacing: 0.06em; }
-input[type="text"]:focus {
-  border-color: var(--gold-light);
-  box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.18);
-}
-input[type="text"].input-error {
-  border-color: #ff8585;
-  background: rgba(64, 10, 18, 0.72);
-  box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.22);
-}
-input[type="text"].input-error:focus {
-  border-color: #ff9c9c;
-  box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.3);
-}
-input[type="text"].input-error::placeholder { color: #ffb3b3; }
-.verify-form.has-error label { color: #ffb3b3; }
-.field-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 9px 0 0;
-  color: #ffb3b3;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-.field-error::before {
-  content: "!";
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(255, 120, 120, 0.22);
-  color: #ffd1d1;
-  font-size: 13px;
-  font-weight: 800;
-}
-[hidden] { display: none !important; }
-button[type="submit"], .btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 56px;
-  padding: 0 26px;
-  border: 0;
-  border-radius: 14px;
-  cursor: pointer;
-  font: inherit;
-  font-weight: 800;
-  font-size: 16px;
-  letter-spacing: 0.01em;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-button[type="submit"] {
-  color: #07162f;
-  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
-  box-shadow: 0 10px 26px rgba(201, 151, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-button[type="submit"]:hover { filter: brightness(1.05); transform: translateY(-1px); }
-button[type="submit"]:active { transform: translateY(0); }
-button:focus-visible, a:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; }
-.hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
-.hint.center { text-align: center; }
-.security-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 22px;
-  padding: 13px 16px;
-  border-radius: 14px;
-  border: 1px solid rgba(127, 224, 176, 0.25);
-  background: rgba(127, 224, 176, 0.07);
-  color: #c7ead8;
-  font-size: 13px;
-}
-.note-icon { color: var(--ok); font-size: 12px; line-height: 1.5; }
-.alert {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 13px 16px;
-  border-radius: 14px;
-  margin-bottom: 20px;
-  font-size: 14px;
-  line-height: 1.5;
-}
-.alert > span:first-child {
-  flex: 0 0 22px;
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  font-weight: 800;
-  font-size: 13px;
-}
-.alert-error {
-  border: 1px solid rgba(255, 157, 157, 0.35);
-  background: rgba(255, 100, 100, 0.1);
-  color: #ffd1d1;
-}
-.alert-error > span:first-child { background: rgba(255, 120, 120, 0.22); color: #ffc2c2; }
-.info-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 16px;
-}
-.mini-card {
-  padding: 20px 18px;
-  border-radius: 18px;
-  border: 1px solid rgba(212, 175, 55, 0.22);
-  background: rgba(6, 24, 55, 0.7);
-}
-.mini-card .num {
-  display: inline-block;
-  font-family: Georgia, serif;
-  color: var(--gold);
-  font-size: 13px;
-  letter-spacing: 0.14em;
-  margin-bottom: 6px;
-}
-.mini-card h2 {
-  margin: 0 0 6px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 18px;
-  color: #fff6e2;
-}
-.mini-card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.result { text-align: center; }
-.seal {
-  width: 78px;
-  height: 78px;
-  margin: 0 auto 16px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid var(--gold-light);
-  background: radial-gradient(circle at 35% 25%, rgba(246, 224, 162, 0.28), rgba(212, 175, 55, 0.08));
-  box-shadow: 0 0 0 7px rgba(212, 175, 55, 0.1), 0 12px 30px rgba(0, 0, 0, 0.35);
-  color: var(--gold-light);
-  font-size: 38px;
-  font-weight: 800;
-  line-height: 1;
-}
-.error-seal { border-color: rgba(255, 157, 157, 0.65); color: #ffc2c2; background: rgba(255, 100, 100, 0.08); box-shadow: 0 0 0 7px rgba(255, 120, 120, 0.07); }
-.status-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 16px;
-  margin-bottom: 20px;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.42);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-}
-.status-pill.ok { color: #b9f3d6; border-color: rgba(127, 224, 176, 0.45); background: rgba(127, 224, 176, 0.1); }
-.status-pill.err { color: #ffd1d1; border-color: rgba(255, 157, 157, 0.4); background: rgba(255, 100, 100, 0.09); }
-.kicker {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
-.holder {
-  margin: 0 0 12px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(32px, 6.4vw, 56px);
-  font-style: italic;
-  font-weight: 700;
-  color: #fff7e6;
-  line-height: 1.12;
-  overflow-wrap: anywhere;
-}
-.result .lead { margin-left: auto; margin-right: auto; }
-.reason-box {
-  margin: 0 auto 24px;
-  padding: 18px 20px;
-  max-width: 700px;
-  border-radius: 16px;
-  border: 1px solid rgba(212, 175, 55, 0.32);
-  background: linear-gradient(180deg, rgba(212, 175, 55, 0.10), rgba(212, 175, 55, 0.035));
-  text-align: left;
-}
-.reason-label {
-  display: block;
-  color: var(--gold-light);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  margin-bottom: 5px;
-}
-.reason-box p { margin: 0; color: #f3ead6; font-size: 16px; line-height: 1.55; }
-.details {
-  margin: 0 auto 26px;
-  max-width: 700px;
-  text-align: left;
-  border-top: 1px solid rgba(212, 175, 55, 0.24);
-}
-.detail-row {
-  display: flex;
-  gap: 18px;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 13px 4px;
-  border-bottom: 1px solid rgba(212, 175, 55, 0.17);
-}
-.detail-row dt {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 13px;
-  letter-spacing: 0.04em;
-}
-.detail-row dd { margin: 0; text-align: right; font-size: 15px; color: #fff8ea; overflow-wrap: anywhere; }
-.detail-row dd strong { color: var(--gold-light); font-size: 18px; }
-.muted { color: var(--muted); font-weight: 400; font-size: 13px; }
-.subject-ico { margin-right: 4px; }
-code {
-  padding: 3px 8px;
-  border-radius: 7px;
-  border: 1px solid rgba(212, 175, 55, 0.28);
-  background: rgba(2, 12, 30, 0.55);
-  color: var(--gold-light);
-  font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-}
-.status-badge {
-  display: inline-flex;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-}
-.ok-badge { color: #b9f3d6; background: rgba(127, 224, 176, 0.13); border: 1px solid rgba(127, 224, 176, 0.34); }
-.result-actions { margin-top: 4px; }
-.btn-ghost {
-  height: 48px;
-  padding: 0 22px;
-  color: var(--gold-light);
-  border: 1px solid rgba(212, 175, 55, 0.48);
-  background: rgba(212, 175, 55, 0.06);
-  font-size: 14px;
-}
-.btn-ghost:hover { background: rgba(212, 175, 55, 0.14); }
-.fineprint { margin: 22px auto 0; max-width: 600px; color: #8fa5cc; font-size: 12px; line-height: 1.55; }
-.error-card .verify-form { max-width: 620px; margin: 8px auto 22px; text-align: left; }
-.error-title { font-size: clamp(28px, 5vw, 42px); margin-bottom: 10px; }
-.foot { text-align: center; margin-top: 24px; color: #b8c8e4; font-size: 12px; }
-.foot p { margin: 4px 0; }
-.foot-muted { color: #8499bd; }
-.foot a { color: var(--gold-light); text-decoration: none; }
-.foot a:hover { text-decoration: underline; }
-.topbar { align-items: center; gap: 10px; }
-.top-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.34);
-  background: rgba(3, 16, 38, 0.72);
-  color: var(--gold-light);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-}
-.top-link:hover { background: rgba(212, 175, 55, 0.16); color: #fffaf0; }
-.lang-switch { margin-left: auto; }
-.brand-name {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.verified-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  color: var(--gold-light);
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
-  flex: 0 0 auto;
-}
-/* Qo'llab-quvvatlash: Telegram tugmasi -> bot, so'ng ishlab chiqaruvchi */
-.support {
-  margin: 26px auto 20px;
-  max-width: 640px;
-  padding: 24px 22px 22px;
-  border-radius: 22px;
-  border: 1px solid rgba(212, 175, 55, 0.32);
-  background: linear-gradient(180deg, rgba(10, 33, 74, 0.88), rgba(4, 17, 40, 0.94));
-  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-.support-title {
-  margin: 0 0 8px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(19px, 3.2vw, 23px);
-  color: #fff6e2;
-  letter-spacing: 0.03em;
-}
-.support-text { margin: 0 auto 18px; max-width: 520px; color: #b9c9e6; font-size: 13.5px; line-height: 1.6; }
-a.btn-tg {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: 52px;
-  padding: 0 30px;
-  border-radius: 15px;
-  color: #07162f;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
-  box-shadow: 0 12px 28px rgba(201, 151, 50, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-a.btn-tg:hover { filter: brightness(1.05); transform: translateY(-1px); text-decoration: none; }
-.btn-tg .tg-ico { flex: 0 0 auto; }
-.support-hint { margin: 12px 0 0; color: #8fa5cc; font-size: 12px; line-height: 1.5; }
-.dev-contact {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px dashed rgba(212, 175, 55, 0.3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  animation: devReveal 0.28s ease both;
-}
-.dev-contact[hidden] { display: none !important; }
-@keyframes devReveal {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.dev-label { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-a.btn-dev {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 24px;
-  border-radius: 14px;
-  border: 1px solid rgba(212, 175, 55, 0.55);
-  background: rgba(212, 175, 55, 0.08);
-  color: var(--gold-light);
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  transition: background 0.15s;
-}
-a.btn-dev:hover { background: rgba(212, 175, 55, 0.18); text-decoration: none; }
-.dev-noscript { margin: 14px 0 0; font-size: 13px; color: #c9d6ef; }
-.dev-inline { color: var(--gold-light); font-weight: 700; }
-.foot-nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 13px; }
-.foot-nav a { color: #d9c58f; font-weight: 600; }
-/* "Biz haqimizda" sahifasi */
-.about-hero { margin-bottom: 16px; }
-.about-hero .lead { margin-bottom: 22px; }
-.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.fact {
-  padding: 16px 12px;
-  border-radius: 16px;
-  border: 1px solid rgba(212, 175, 55, 0.25);
-  background: rgba(3, 15, 36, 0.55);
-  text-align: center;
-}
-.fact strong {
-  display: block;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(22px, 3.6vw, 28px);
-  color: var(--gold-light);
-  line-height: 1.1;
-  margin-bottom: 5px;
-}
-.fact span { display: block; color: #b9c9e6; font-size: 12px; line-height: 1.45; }
-.about-section { margin-top: 16px; padding: clamp(22px, 4vw, 34px); }
-.about-section h2 {
-  margin: 0 0 12px;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(21px, 3.4vw, 27px);
-  color: #fff6e2;
-  line-height: 1.2;
-}
-.about-section p { margin: 0 0 12px; color: #c9d6ef; font-size: 15px; line-height: 1.7; }
-.about-section p:last-child { margin-bottom: 0; }
-.about-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.about-list li {
-  position: relative;
-  padding: 12px 14px 12px 42px;
-  border-radius: 13px;
-  border: 1px solid rgba(212, 175, 55, 0.16);
-  background: rgba(3, 15, 36, 0.45);
-  color: #d6e1f6;
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-.about-list li::before {
-  content: "✓";
-  position: absolute;
-  left: 14px;
-  top: 12px;
-  color: var(--gold-light);
-  font-weight: 800;
-}
-.about-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-.about-two .about-section { margin-top: 0; }
-.about-dl { margin: 0; border-top: 1px solid rgba(212, 175, 55, 0.24); }
-.about-dl > div {
-  display: flex;
-  gap: 18px;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 12px 4px;
-  border-bottom: 1px solid rgba(212, 175, 55, 0.17);
-}
-.about-dl dt { color: var(--muted); font-size: 13px; flex: 0 0 auto; }
-.about-dl dd { margin: 0; text-align: right; color: #fff8ea; font-size: 14.5px; overflow-wrap: anywhere; }
-.about-dl a { color: var(--gold-light); text-decoration: none; }
-.about-dl a:hover { text-decoration: underline; }
-.about-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 50px;
-  padding: 0 24px;
-  border-radius: 14px;
-  color: #07162f;
-  font-weight: 800;
-  font-size: 15px;
-  text-decoration: none;
-  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
-  box-shadow: 0 10px 26px rgba(201, 151, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  transition: transform 0.12s ease, filter 0.12s ease;
-}
-.btn-primary:hover { filter: brightness(1.05); transform: translateY(-1px); }
-.about-actions .btn-ghost { height: 50px; }
-@media (max-width: 720px) {
-  .info-grid { grid-template-columns: 1fr; }
-  .wrap { padding-top: 20px; }
-  .topbar { margin-bottom: 6px; }
-  .lang-switch a { min-width: 50px; height: 32px; padding: 0 10px; font-size: 11px; }
-  .brand-logo img { width: 96px; height: 96px; }
-  .brand-name { letter-spacing: 0.16em; }
-  .brand-tag { letter-spacing: 0.22em; }
-  .detail-row { flex-direction: column; gap: 3px; align-items: flex-start; }
-  .detail-row dd { text-align: left; }
-  .form-row { flex-direction: column; }
-  button[type="submit"] { width: 100%; }
-  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .about-two { grid-template-columns: 1fr; }
-  .about-dl > div { flex-direction: column; gap: 3px; align-items: flex-start; }
-  .about-dl dd { text-align: left; }
-  .about-actions a { flex: 1 1 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; animation: none !important; }
-}
-"""
 
 
 # --------------------------------------------------------------------------
@@ -1468,6 +958,13 @@ def _load_verify_js() -> bytes:
         return b""
 
 
+def _load_cert_preview() -> bytes:
+    try:
+        return CERT_PREVIEW_PATH.read_bytes()
+    except OSError:
+        return b""
+
+
 def _parse_query(query: str) -> dict[str, list[str]]:
     try:
         return parse_qs(query, keep_blank_values=True, max_num_fields=10)
@@ -1479,6 +976,7 @@ def make_handler(db_path: Path):
     db_path = Path(db_path)
     logo_bytes = _load_logo_bytes()
     verify_js = _load_verify_js()
+    cert_preview = _load_cert_preview()
     limiter = FailureLimiter()
 
     class VerifyHandler(BaseHTTPRequestHandler):
@@ -1518,7 +1016,8 @@ def make_handler(db_path: Path):
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
-                "script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                f"script-src 'self' 'sha256-{THEME_INIT_HASH}'; form-action 'self'; "
+                "base-uri 'none'; frame-ancestors 'none'",
             )
             if not static:
                 self.send_header("Cache-Control", "no-store, max-age=0")
@@ -1563,6 +1062,18 @@ def make_handler(db_path: Path):
                 indexable=True,
             )
 
+        def _send_cert_preview(self) -> None:
+            if not cert_preview:
+                self._send_html(404, render_404())
+                return
+            self._send(
+                200,
+                cert_preview,
+                "image/jpeg",
+                static=True,
+                indexable=True,
+            )
+
         def log_message(self, fmt, *args):  # noqa: D401
             # SO'ROVLARNI LOGGA YOZMAYMIZ: kodlar maxfiy bo'lishi kerak.
             return
@@ -1603,6 +1114,9 @@ def make_handler(db_path: Path):
                 return
             if path == "/static/verify.js":
                 self._send_verify_js()
+                return
+            if path == "/static/certificate-preview.jpg":
+                self._send_cert_preview()
                 return
             if path == "/":
                 self._send_html(200, render_landing(lang=lang), indexable=True)

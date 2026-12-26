@@ -176,7 +176,58 @@
     }
   }
 
+  // ---- Kunduzgi / tungi rejim ---------------------------------------------
+  // Sahifa <head> dagi kichik skript mavzuni oldindan o'rnatadi (FOUC yo'q).
+  // Bu yerda tugmalar bosilganda mavzu almashtiriladi va localStorage'da
+  // saqlanadi; data-label-* atributlari orqali tugma nomi ham yangilanadi.
+  function initTheme() {
+    var root = document.documentElement;
+    var toggles = document.querySelectorAll("[data-theme-toggle]");
+    if (!toggles.length) return;
+
+    var STORAGE_KEY = "mb_theme";
+
+    function currentTheme() {
+      return root.getAttribute("data-theme") === "light" ? "light" : "dark";
+    }
+
+    function syncButtons(theme) {
+      var attr = theme === "dark" ? "data-label-light" : "data-label-dark";
+      for (var i = 0; i < toggles.length; i++) {
+        var label = toggles[i].getAttribute(attr) || "";
+        if (label) {
+          toggles[i].setAttribute("aria-label", label);
+          toggles[i].setAttribute("title", label);
+        }
+      }
+    }
+
+    function apply(theme) {
+      root.setAttribute("data-theme", theme);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.setAttribute("content", theme === "light" ? "#e9f1ff" : "#05132d");
+      }
+      syncButtons(theme);
+    }
+
+    syncButtons(currentTheme());
+
+    for (var i = 0; i < toggles.length; i++) {
+      toggles[i].addEventListener("click", function () {
+        var next = currentTheme() === "light" ? "dark" : "light";
+        apply(next);
+        try {
+          window.localStorage.setItem(STORAGE_KEY, next);
+        } catch (e) {
+          // localStorage o'chirilgan bo'lsa ham rejim shu sahifada ishlaydi.
+        }
+      });
+    }
+  }
+
   initSupport();
+  initTheme();
   if (document.getElementById("code")) {
     initCodeForm();
   }
