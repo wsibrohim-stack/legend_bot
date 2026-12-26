@@ -1020,7 +1020,13 @@ def make_handler(db_path: Path):
                 "base-uri 'none'; frame-ancestors 'none'",
             )
             if not static:
-                self.send_header("Cache-Control", "no-store, max-age=0")
+                if indexable:
+                    # Qidiruv tizimlari (Google/Bing) bosh sahifa va /about ni
+                    # keshlashi mumkin; sertifikat natijalari esa hech qachon
+                    # keshlanmaydi (maxfiy kod/ism).
+                    self.send_header("Cache-Control", "public, max-age=0, must-revalidate")
+                else:
+                    self.send_header("Cache-Control", "no-store, max-age=0")
             else:
                 self.send_header("Cache-Control", "public, max-age=86400")
             proto = self.headers.get("X-Forwarded-Proto", "").lower()
