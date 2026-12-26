@@ -30,9 +30,10 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 - Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
 - Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism uchun `Great Vibes` qo'lyozma shrifti, sana uchun `Caveat` qo'lyozma shrifti, `assets/signature.png` imzosi, pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
 - Sana sertifikatda qo'lda yozilgandek ko'rinadi: har bir sertifikat raqami uchun uning joyi `±24` piksel o'ngga yoki chapga, biroz yuqori/pastga suriladi, qiyshiqligi va shrift qalinligi ham biroz o'zgaradi. Sana qiymatining o'zi (masalan `26.12.2026`) o'zgarmaydi va yozuv "SANA / DATE" chizig'i hamda bezaklar ichida qoladi; bir xil sertifikat har doim bir xil ko'rinadi.
+- Hurmat uchun ism-familiya har doim bosh harflar bilan saqlanadi va ko'rsatiladi: foydalanuvchi `abdug'aniyev muhammad` yoki `ABDUG'ANIYEV MUHAMMAD` deb kiritsa ham, bot, sertifikat va saytda `Abdug'aniyev Muhammad` ko'rinadi (chiziqchali qismlar ham: `abdul-aziz` → `Abdul-Aziz`). Bu `names.py` dagi `format_full_name()` orqali kiritishda, sertifikat yaratishda va saytda qo'llanadi.
 - Sertifikat raqami taxmin qilib bo'lmaydigan tasodifiy kod (`MB-` + 10 belgi, chalkashtiruvchi `I/L/O/U/0/1` belgilarisiz) sifatida yaratiladi. Har bir sertifikatda ism-familiya, fan, natija, sana va kod bazada saqlanadi.
 - Sertifikat dizaynini GPT orqali qatlamma-qatlam o'zgartirish uchun tayyor promptlar: [`SERTIFIKAT_GPT_PROMPT.md`](SERTIFIKAT_GPT_PROMPT.md).
-- Namoyish sertifikatlari: [`sample_certificate.png`](sample_certificate.png) (`Aziz Karimov`, `MB-NAMUN-A0001`) va [`sample_certificate_ibrohim.png`](sample_certificate_ibrohim.png) (`Abdug'aniyev Ibrohim`, `MB-SWVWD-S7M83`). Ularning QR kodlari ishlaydigan tekshiruv sahifasiga olib boradi.
+- Tayyor sertifikatlar: [`sample_certificate.png`](sample_certificate.png) (`Aziz Karimov`, `MB-NAMUN-A0001`), [`sample_certificate_ibrohim.png`](sample_certificate_ibrohim.png) (`Abdug'aniyev Ibrohim`, `MB-SWVWD-S7M83`) va [`certificate_abduganiyev_muhammad.png`](certificate_abduganiyev_muhammad.png) (`Abdug'aniyev Muhammad`, `MB-3HXXS-YNR7M`, oddiy Ingliz tili testi — 120/136 = 88%). Ularning QR kodlari ishlaydigan tekshiruv sahifasiga olib boradi.
 
 ## Sertifikatni tekshirish sayti
 
@@ -44,7 +45,7 @@ Bot bilan bir jarayonda, Render bergan `PORT` da Meros Bilim logotipli tekshiruv
 - To'liq ma'lumotlar — egasining ismi, fan, foiz, to'g'ri javoblar soni, nima uchun va qachon berilgani (O'zbekiston vaqti), holati — **faqat to'g'ri sertifikat kodi kiritilganda yoki QR kod skanerlanganda** ochiladi. Boshqa hollarda umumiy "topilmadi" javobi qaytadi. Saytda barcha haqiqiy yozuvlar kabi namunaviy yozuvlar ham "Rasmiy sertifikat" va "Meros Bilim boti (@legend_917_bot) orqali berilgan rasmiy sertifikat" deb ko'rsatiladi; "Namuna" belgisi ishlatilmaydi.
 - Kod kichik/katta harfda, bo'sh joylar yoki chiziqchalarsiz ham kiritilishi mumkin (`mbnamuna0001` kabi). Yangi `MB-...` kodlarida maydon `MB-` prefiksini va chiziqchalarini avtomatik qo'yadi; kod to'liq bo'lmasa, "Tekshirish" bosilganda maydon qizil bo'lib, nechta harf yetishmayotganini yozadi (masalan, "1 ta harf kerak", ruscha "Не хватает символов: 1", inglizcha "1 character needed"). Kod formati tekshiriladi, bir IP dan ko'p noto'g'ri urinishlar 10 daqiqaga cheklanadi (brute-force himoyasi).
 - Sayt sahifalari HTML-ekranlash (XSS himoyasi), `no-store` keshlash taqiqi, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` va `X-Robots-Tag: noindex` sarlavhalari bilan chiqariladi; sertifikat kodlari server logiga yozilmaydi. Tashqi skript ishlatilmaydi: til xatolari va kod formati `/static/verify.js` orqali boshqariladi.
-- Saytda sinash uchun `MB-NAMUN-A0001` va `MB-SWVWD-S7M83` yozuvlari avtomatik qo'shiladi. Sertifikat namunalari ham aynan shu kodlar bilan `sample_certificate.png` va `sample_certificate_ibrohim.png` fayllarida.
+- Saytda tekshirish uchun `MB-NAMUN-A0001`, `MB-SWVWD-S7M83` va `MB-3HXXS-YNR7M` (Abdug'aniyev Muhammad — oddiy Ingliz tili testi, 120/136 = 88%, `is_demo=0`) yozuvlari avtomatik qo'shiladi. Sertifikat namunalari ham aynan shu kodlar bilan `sample_certificate.png`, `sample_certificate_ibrohim.png` va `certificate_abduganiyev_muhammad.png` fayllarida.
 - `/healthz` — bot va sayt ishlayotganini tekshiruvchi oddiy javob (`Meros Bilim boti ishlayapti`).
 - Sayt manzili `PUBLIC_BASE_URL` (yoki Render'ning `RENDER_EXTERNAL_URL`) orqali o'zgartiriladi; standart qiymat — `https://legend-917-bot.onrender.com`.
 
@@ -178,7 +179,8 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 - `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`, `qrcode`).
 - `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/fonts/` — sertifikat shriftlari (`DejaVu` va `Great Vibes`).
 - `assets/certificate_base.png` — tozalangan yangi sertifikat shabloni; `assets/certificate_template_original.png` — asl shablon nusxasi; `assets/signature.png` — imzo rasmi.
-- `sample_certificate.png`, `sample_certificate_ibrohim.png` — tayyor namunaviy sertifikatlar (`MB-NAMUN-A0001`, `MB-SWVWD-S7M83`).
+- `sample_certificate.png`, `sample_certificate_ibrohim.png`, `certificate_abduganiyev_muhammad.png` — tayyor sertifikatlar (`MB-NAMUN-A0001`, `MB-SWVWD-S7M83`, `MB-3HXXS-YNR7M`).
+- `names.py` — ism-familiyadagi bosh harflarni katta qilish (`format_full_name`).
 - `render.yaml` — Render Blueprint konfiguratsiyasi.
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
 - `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.

@@ -43,6 +43,7 @@ from telegram.ext import (
 )
 
 import config
+from names import format_full_name
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -330,8 +331,8 @@ def init_db() -> None:
             "ON certificates(cert_no) WHERE cert_no <> ''"
         )
 
-        # Tekshiruv sayti uchun namunaviy sertifikatlar (QR/kodni sinab ko'rish uchun).
-        # Bu yozuvlar bazada `is_demo=1` bilan saqlanadi va saytda "Namuna" deb ko'rsatiladi.
+        # Tekshiruv sayti uchun bazaga oldindan qo'shiladigan sertifikatlar (QR/kodni sinab ko'rish uchun).
+        # Saytda ular "Rasmiy sertifikat" sifatida ko'rsatiladi (namuna belgisi ishlatilmaydi).
         for namuna in NAMUNA_SERTIFIKATLAR:
             if conn.execute(
                 "SELECT 1 FROM certificates WHERE cert_no = ?", (namuna["cert_no"],)
@@ -352,7 +353,7 @@ def init_db() -> None:
                     namuna["percent"],
                     namuna["cert_no"],
                     namuna["full_name"],
-                    1,
+                    int(namuna.get("is_demo", 1)),
                     namuna["created_at"],
                 ),
             )
@@ -370,6 +371,8 @@ def authorize(
     first_name: str | None,
     full_name: str | None = None,
 ) -> None:
+    if full_name is not None:
+        full_name = format_full_name(full_name)
     with db() as conn:
         conn.execute(
             """
@@ -390,7 +393,7 @@ def get_user_full_name(user_id: int) -> str | None:
             "SELECT full_name FROM users WHERE user_id = ?", (user_id,)
         ).fetchone()
     if row and row["full_name"]:
-        return str(row["full_name"])
+        return format_full_name(str(row["full_name"])) or None
     return None
 
 
@@ -453,7 +456,9 @@ def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None
 DEMO_SERTIFIKAT_KODI = "MB-NAMUN-A0001"
 DEMO_SERTIFIKAT_SANASI = "2026-12-26 08:00:00"  # UTC (O'zbekistonda 26.12.2026, 13:00)
 IBROHIM_SERTIFIKAT_KODI = "MB-SWVWD-S7M83"
-# Saytda "Namuna" deb belgilanadigan shaxsiy/namunaviy sertifikatlar.
+MUHAMMAD_SERTIFIKAT_KODI = "MB-3HXXS-YNR7M"
+MUHAMMAD_SERTIFIKAT_SANASI = "2026-12-26 09:14:27"  # UTC (O'zbekistonda 26.12.2026, 14:14)
+# Saytda "Rasmiy sertifikat" sifatida ko'rsatiladigan, bazaga oldindan qo'shiladigan yozuvlar.
 NAMUNA_SERTIFIKATLAR = (
     {
         "cert_no": DEMO_SERTIFIKAT_KODI,
@@ -472,6 +477,17 @@ NAMUNA_SERTIFIKATLAR = (
         "total": 20,
         "percent": 85,
         "created_at": DEMO_SERTIFIKAT_SANASI,
+    },
+    {
+        # Oddiy (yakka fanli) test sertifikati — "Ingliz tili" fanidan 120/136 = 88%.
+        "cert_no": MUHAMMAD_SERTIFIKAT_KODI,
+        "full_name": "Abdug'aniyev Muhammad",
+        "subject_id": "ingliz",
+        "correct": 120,
+        "total": 136,
+        "percent": 88,
+        "is_demo": 0,
+        "created_at": MUHAMMAD_SERTIFIKAT_SANASI,
     },
 )
 SERTIFIKAT_KOD_ALIFBOSI = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # chalkashtiruvchi I/L/O/U/0/1 yo'q
@@ -496,6 +512,7 @@ def save_certificate(
 ) -> str:
     """Sertifikatni bazaga yozadi va noyob, taxmin qilib bo'lmaydigan kodini qaytaradi."""
     ism = (full_name if full_name is not None else get_user_full_name(user_id)) or ""
+    ism = format_full_name(ism) or ism
     with db() as conn:
         for _ in range(25):
             cert_no = _yangi_sertifikat_kodi()
@@ -972,7 +989,8 @@ def tozala_ism_familya(text: str | None) -> str | None:
         return None
     if not all(_ISM_SOZI_RE.match(part) for part in parts):
         return None
-    return raw
+    # Hurmat uchun ism va familyaning bosh harflari doim katta bo'ladi.
+    return format_full_name(raw)
 
 
 def foydalanuvchi_ismi(user) -> str:
@@ -980,7 +998,8 @@ def foydalanuvchi_ismi(user) -> str:
     full_name = get_user_full_name(user.id)
     if full_name:
         return full_name
-    return getattr(user, "full_name", None) or getattr(user, "first_name", None) or "O'quvchi"
+    raw = getattr(user, "full_name", None) or getattr(user, "first_name", None) or ""
+    return format_full_name(raw) or "O'quvchi"
 
 
 # --------------------------------------------------------------------------
@@ -1179,6 +1198,7 @@ async def sertifikat_yuborish(
 ) -> None:
     """85%+ natija uchun sertifikat rasmini (yoki zaxira matnini) yuboradi."""
     sana = datetime.now(TZ_UZ).strftime("%d.%m.%Y")
+    ism = format_full_name(ism) or ism
     fan = esc(subject_name)
     ism_html = esc(ism)
     fan_ega = "bo'yicha" if mix else "fanidan"

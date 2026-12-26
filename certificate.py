@@ -18,6 +18,7 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import config
+from names import format_full_name
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -67,6 +68,8 @@ def _clean_name(name: str, max_len: int = 32) -> str:
     text = (name or "").replace("‘", "'").replace("’", "'").replace("ʻ", "'").replace("ʼ", "'")
     text = re.sub(r"[^\w\s'.\-]", "", text, flags=re.UNICODE)
     text = re.sub(r"\s+", " ", text).strip(" .-")
+    # Hurmat uchun ism-familiya bosh harflari doim katta yoziladi.
+    text = format_full_name(text)
     if not text:
         return "O'quvchi"
     if len(text) > max_len:

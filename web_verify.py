@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import config
+from names import format_full_name
 from web_i18n import (
     DEFAULT_LANG,
     LANG_LABELS,
@@ -311,7 +312,8 @@ def render_landing(
 def render_certificate(record: dict, lang: str = DEFAULT_LANG) -> str:
     lang = normalize_lang(lang)
     code = str(record.get("cert_no") or "")
-    full_name = str(record.get("full_name") or tr(lang, "unknown_name"))
+    raw_name = str(record.get("full_name") or "").strip()
+    full_name = format_full_name(raw_name) or tr(lang, "unknown_name")
     subject_id = str(record.get("subject_id") or "")
     subject = subject_name(subject_id, lang)
     icon = SUBJECT_ICONS.get(subject_id, "📚")
