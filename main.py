@@ -532,7 +532,7 @@ YORDAM = (
     "📊 <b>Natijalarim</b> — statistika va o'rtacha natija\n"
     "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n"
     "📅 <b>Kunlik test</b> — fan tanlab yoki random, kuniga 20 ta savol\n"
-    "🎲 <b>Random</b> — barcha fanlardan aralashtirilgan to'liq test\n\n"
+    "🎲 <b>Random</b> — har safar barcha fanlardan yangi 30 ta savol\n\n"
     "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n\n"
     "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
@@ -601,7 +601,7 @@ def daily_menu_matni_va_klaviaturasi(uid: int) -> tuple[str, InlineKeyboardMarku
     qatorlar = [
         "📅 <b>Kunlik test</b>",
         "",
-        "Fan tanlang yoki <b>🎲 Random</b> ni bosing — savollar fanlarning istalgan joyidan aralashtirib olinadi.",
+        "Fan tanlang yoki <b>🎲 Random</b> ni bosing — savollar fanlarning istalgan joyidan aralashtirib olinadi. Har bir random urinish oldingisidan farq qiladi.",
         "",
         f"📊 Kunlik limit: <b>{DAILY_LIMIT}</b> ta savol",
         f"✅ Ishlatilgan: <b>{used}</b> ta",
@@ -1335,25 +1335,45 @@ async def on_mistake_subject(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 
-def _aralash_savollar(limit: int | None = None) -> tuple[list[str], list[str]]:
+RANDOM_TEST_SIZE = 30
+# Har bir foydalanuvchining oldingi random testida chiqqan savollari:
+# keyingi random test ularni takrorlamasligi uchun saqlanadi.
+LAST_RANDOM: dict[int, set[tuple[str, str]]] = {}
+
+
+def _aralash_savollar(
+    limit: int | None = None,
+    exclude: set[tuple[str, str]] | None = None,
+) -> tuple[list[str], list[str]]:
     """Barcha fanlardan savollarni aralashtirib, (fan_idlar, savol_idlar) qaytaradi.
 
-    Random tanlov fanlarning istalgan joyidan bo'ladi. Agar limit bir nechta
-    fanni qamrab olishga yetarli bo'lsa (masalan, kunlik randomda 20 ta),
-    har bir fandan kamida bitta savol tushishi kafolatlanadi.
+    Random tanlov fanlarning istalgan joyidan bo'ladi. `exclude` ichidagi
+    savollar iloji boricha chiqarib tashlanadi — shunda har bir random test
+    oldingisidan farq qiladi. Agar limit bir nechta fanni qamrab olishga
+    yetarli bo'lsa (masalan, kunlik randomda 20 ta), har bir fandan kamida
+    bitta savol tushishi kafolatlanadi.
     """
-    by_subject: dict[str, list[str]] = {
-        s.id: [q.id for q in s.savollar] for s in SUBJECTS.values() if s.savollar
-    }
+    all_pairs = [(s.id, q.id) for s in SUBJECTS.values() for q in s.savollar]
+    pairs = [p for p in all_pairs if p not in exclude] if exclude else list(all_pairs)
+    if limit is not None and len(pairs) < limit:
+        # Yetarli yangi savol qolmasa, eski savollarni ham hisobga olamiz.
+        pairs = list(all_pairs)
+    if not pairs:
+        return [], []
+
+    by_subject: dict[str, list[str]] = {}
+    for sid, qid in pairs:
+        by_subject.setdefault(sid, []).append(qid)
     for ids in by_subject.values():
         random.shuffle(ids)
 
     if limit is None:
-        pool = [(sid, qid) for sid, ids in by_subject.items() for qid in ids]
+        pool = list(pairs)
         random.shuffle(pool)
     else:
         limit = max(0, limit)
         pool: list[tuple[str, str]] = []
+        # Avval har bir mavjud fandan kamida bittasini kafolatlaymiz.
         for sid, ids in by_subject.items():
             if len(pool) >= limit:
                 break
@@ -1366,17 +1386,18 @@ def _aralash_savollar(limit: int | None = None) -> tuple[list[str], list[str]]:
 
 
 async def on_random(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """🎲 Random: barcha fanlardan barcha savollar aralashtirib beriladi."""
+    """🎲 Random: har safar barcha fanlardan yangi 30 ta savol beriladi."""
     query = update.callback_query
     if not await ensure_authorized(query):
         return
 
     uid = query.from_user.id
-    sids, order = _aralash_savollar()
+    sids, order = _aralash_savollar(RANDOM_TEST_SIZE, exclude=LAST_RANDOM.get(uid))
     if not order:
         await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
         return
 
+    LAST_RANDOM[uid] = set(zip(sids, order))
     session = Session(
         subject_id="random", mode="random", order=order, subject_ids=sids
     )
@@ -1426,10 +1447,11 @@ async def on_daily_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     if target == "random":
-        sids, order = _aralash_savollar(qolgan)
+        sids, order = _aralash_savollar(qolgan, exclude=LAST_RANDOM.get(uid))
         if not order:
             await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
             return
+        LAST_RANDOM[uid] = set(zip(sids, order))
         session = Session(
             subject_id="random", mode="daily", order=order, subject_ids=sids
         )
