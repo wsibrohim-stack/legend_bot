@@ -22,6 +22,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 12. **🎓 Sertifikat:** har qanday oddiy test, random yoki kunlik test **85% va undan yuqori** natija bilan yakunlansa, sertifikat beriladi (kunlik randomda fan nomi `Aralash test` bo'ladi). Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. Sertifikatda QR kod ham bo'ladi: u `https://legend-917-bot.onrender.com/verify?code=...` manziliga olib boradi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
 13. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
 14. `/help` — qisqacha qo'llanma.
+15. `/admin` — (yashirin, shaxsiy chatda) admin bildirishnomalari uchun chat ID ni eslab qoladi.
 
 ### Dizayn va profil
 
@@ -170,11 +171,12 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 ```
 
 - **Lokalda:** `C:\Users\aibro\legend_bot\.env` faylini tahrirlang.
-- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`, `PUBLIC_BASE_URL` (ixtiyoriy), `GOOGLE_SITE_VERIFICATION` (ixtiyoriy — Search Console tasdiqlash kodi), `INDEXNOW_KEY` (ixtiyoriy — Bing/Yandex uchun IndexNow kaliti).
+- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`, `PUBLIC_BASE_URL` (ixtiyoriy), `GOOGLE_SITE_VERIFICATION` (ixtiyoriy — Search Console tasdiqlash kodi), `INDEXNOW_KEY` (ixtiyoriy — Bing/Yandex uchun IndexNow kaliti), `ADMIN_KEY` (ixtiyoriy — bot orqali admin bildirishnomasi yuborish kaliti), `ADMIN_CHAT_ID` (ixtiyoriy — `/admin` buyrug'i olingan chat ID; qayta ishga tushganda ham saqlanib qoladi).
 - `SHUFFLE_QUESTIONS=1` qilsangiz savollar tartibi aralashadi.
 - `PUBLIC_BASE_URL` — sertifikatdagi QR kod, tekshirish havolasi, `canonical`, `sitemap.xml` va JSON-LD uchun manzil. Render o'zi `RENDER_EXTERNAL_URL` ni beradi, shuning uchun odatda qo'lda kiritish shart emas.
 - `GOOGLE_SITE_VERIFICATION` — Google Search Console bergan HTML teg kodi (`google-site-verification` meta tegi barcha indekslanadigan sahifalarga chiqadi).
 - `INDEXNOW_KEY` — ixtiyoriy; berilmasa standart kalit ishlaydi. Kalit `/merosbilim917legendbot2026key.txt` manzilida ochiq turadi va IndexNow so'rovlarida ko'rsatiladi.
+- `ADMIN_KEY` — ixtiyoriy; berilgandagina `POST /admin/notify` (`X-Admin-Key` sarlavhasi va `{"text": "..."}`) ishlaydi: xabar botning `/admin` buyrug'i orqali ulangan admin chatiga Telegram orqali yuboriladi. Botda `/admin` buyrug'i (shaxsiy chatda) admin chat ID sini eslab qoladi; `/robots.txt` da `/admin` yopilgan, javoblar `noindex` va `no-store`.
 - `config.py` avval hosting Environment Variables'ni, keyin `.env` faylini o'qiydi.
 
 > ⚠️ **Xavfsizlik:** `.env` faylini hech kimga bermang va gitga qo'shmang (`.gitignore` da allaqachon chiqarilgan). GitHub repo'ni **private** qiling. Token tarqalgan bo'lsa, @BotFather orqali `/revoke` qilib yangisini oling.

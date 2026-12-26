@@ -302,6 +302,10 @@ def init_db() -> None:
                 used    INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (user_id, day)
             );
+            CREATE TABLE IF NOT EXISTS settings (
+                key   TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
             """
         )
         # Eski bazalarga full_name ustunini qo'shish
@@ -357,6 +361,29 @@ def init_db() -> None:
                     namuna["created_at"],
                 ),
             )
+
+    # Render qayta ishga tushganda baza fayli yangilanishi mumkin: admin chat ID
+    # ni muhit o'zgaruvchisidan tiklaymiz (agar ADMIN_CHAT_ID berilgan bo'lsa).
+    admin_chat = (os.getenv("ADMIN_CHAT_ID") or "").strip()
+    if admin_chat:
+        setting_set("admin_chat_id", admin_chat)
+
+
+def setting_get(key: str) -> str | None:
+    """settings jadvalidan qiymat o'qiydi (bo'lmasa None)."""
+    with db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def setting_set(key: str, value: str) -> None:
+    """settings jadvaliga qiymat yozadi (mavjud bo'lsa yangilaydi)."""
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
 
 
 def is_authorized(user_id: int) -> bool:
@@ -1018,6 +1045,25 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(YORDAM, parse_mode=ParseMode.HTML)
+
+
+async def cmd_admin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin bildirishnomalari uchun chat ID ni eslab qoladi (`/admin`).
+
+    Sayt yoki bot muhim yangilik bo'lganda shu chatga xabar yuboradi.
+    Faqat shaxsiy chatda ishlaydi; keyinroq yana /admin yuborilsa chat yangilanadi.
+    """
+    chat = update.effective_chat
+    if chat is None or getattr(chat, "type", "") != "private":
+        await update.message.reply_text("Bu buyruq faqat shaxsiy chatda ishlaydi.")
+        return
+    setting_set("admin_chat_id", str(chat.id))
+    log.info("Admin chat ID: %s", chat.id)
+    await update.message.reply_text(
+        "✅ <b>Bildirishnomalar ulandi</b>\n\n"
+        "Sayt haqidagi muhim yangiliklar shu chatga yuboriladi.",
+        parse_mode=ParseMode.HTML,
+    )
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1730,6 +1776,7 @@ def main() -> None:
 
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_help))
+    app.add_handler(CommandHandler("admin", cmd_admin))
     app.add_handler(CallbackQueryHandler(on_answer, pattern=r"^ans:"))
     app.add_handler(CallbackQueryHandler(on_next, pattern=r"^next:"))
     app.add_handler(CallbackQueryHandler(on_subject, pattern=r"^subj:"))

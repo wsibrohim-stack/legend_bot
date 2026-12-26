@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import html
 import json
 import os
@@ -16,6 +17,8 @@ import re
 import sqlite3
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -164,6 +167,59 @@ def lookup_certificate(code: str, db_path: Path) -> dict | None:
     except sqlite3.Error:
         return None
     return dict(row) if row else None
+
+
+def admin_notify_key() -> str:
+    """Admin bildirishnoma kaliti (Render'dagi ADMIN_KEY env o'zgaruvchisi)."""
+    return (os.getenv("ADMIN_KEY") or "").strip()
+
+
+def get_admin_chat_id(db_path: Path) -> str | None:
+    """Bot `/admin` buyrug'i orqali saqlagan chat ID ni o'qiydi."""
+    if not db_path.exists():
+        return None
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5)
+        try:
+            row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'admin_chat_id'"
+            ).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return None
+    value = str(row[0]).strip() if row and row[0] else ""
+    return value or None
+
+
+def send_telegram_message(chat_id: str, text: str) -> tuple[bool, str]:
+    """Telegram Bot API orqali xabar yuboradi: (muvaffaqiyat, izoh)."""
+    token = (config.BOT_TOKEN or "").strip()
+    if not token:
+        return False, "no_token"
+    data = urlencode(
+        {
+            "chat_id": chat_id,
+            "text": text[:3900],
+            "disable_web_page_preview": "true",
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        f"https://api.telegram.org/bot{token}/sendMessage",
+        data=data,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.loads(resp.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        return False, f"telegram_http_{exc.code}"
+    except Exception:
+        return False, "telegram_unreachable"
+    if payload.get("ok"):
+        return True, "ok"
+    return False, str(payload.get("description") or "telegram_error")[:120]
 
 
 def subject_name(subject_id: str, lang: str = DEFAULT_LANG) -> str:
@@ -792,6 +848,7 @@ def render_robots_txt() -> str:
             "Disallow: /tekshirish",
             "Disallow: /sertifikat",
             "Disallow: /healthz",
+            "Disallow: /admin",
             "",
             f"Sitemap: {base}/sitemap.xml",
             "",
@@ -1243,7 +1300,56 @@ def make_handler(db_path: Path):
         def do_HEAD(self):  # noqa: N802
             self._dispatch()
 
+        def _send_json(self, status: int, payload: dict) -> None:
+            self._send(
+                status,
+                json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                "application/json; charset=utf-8",
+            )
+
+        def _handle_admin_notify(self) -> None:
+            """Ichki admin bildirishnomasi: POST {"text": "..."} + X-Admin-Key.
+
+            Admin chat ID botda `/admin` buyrug'i bilan saqlanadi; xabar Telegram
+            Bot API orqali shu chatga yuboriladi. Kalit noto'g'ri bo'lsa 403.
+            """
+            expected = admin_notify_key()
+            provided = (self.headers.get("X-Admin-Key") or "").strip()
+            if not expected or not provided or not hmac.compare_digest(provided, expected):
+                self._send_json(403, {"ok": False, "error": "forbidden"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length <= 0 or length > 8000:
+                self._send_json(400, {"ok": False, "error": "bad_request"})
+                return
+            try:
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                text = str(data.get("text") or "").strip()
+            except (ValueError, UnicodeDecodeError, AttributeError):
+                self._send_json(400, {"ok": False, "error": "bad_json"})
+                return
+            if not text:
+                self._send_json(400, {"ok": False, "error": "empty_text"})
+                return
+            chat_id = get_admin_chat_id(db_path)
+            if not chat_id:
+                self._send_json(409, {"ok": False, "error": "no_admin"})
+                return
+            sent, detail = send_telegram_message(chat_id, text)
+            if not sent:
+                self._send_json(
+                    502, {"ok": False, "error": "telegram_failed", "detail": detail}
+                )
+                return
+            self._send_json(200, {"ok": True})
+
         def do_POST(self):  # noqa: N802
+            if urlsplit(self.path).path == "/admin/notify":
+                self._handle_admin_notify()
+                return
             self._send(
                 405,
                 b"Method Not Allowed",
