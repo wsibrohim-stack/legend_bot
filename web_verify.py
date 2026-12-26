@@ -47,6 +47,10 @@ VERIFY_JS_URL = "/static/verify.js?v=4"  # JS o'zgarganda versiyani oshiring (br
 CERT_PREVIEW_PATH = ASSETS_DIR / "certificate_preview.jpg"
 CERT_PREVIEW_URL = "/static/certificate-preview.jpg"
 SITE_CSS_PATH = ASSETS_DIR / "site.css"
+# IndexNow (Bing, Yandex, Seznam, Naver): kalit ochiq matn fayli sifatida
+# beriladi (/<kalit>.txt); Google bu protokoldan foydalanmaydi, u sitemap
+# va Search Console orqali indekslanadi.
+INDEXNOW_KEY = (os.getenv("INDEXNOW_KEY") or "merosbilim917legendbot2026key").strip()
 
 # Kunduzgi/tungi rejim: sahifa chizilishidan oldin (FOUC bo'lmasligi uchun)
 # mavzu atributini o'rnatadigan kichik inline skript. CSP'da uning aniq
@@ -1100,6 +1104,14 @@ def make_handler(db_path: Path):
                     render_robots_txt().encode("utf-8"),
                     "text/plain; charset=utf-8",
                     static=True,
+                    indexable=True,
+                )
+                return
+            if INDEXNOW_KEY and path == f"/{INDEXNOW_KEY}.txt":
+                self._send(
+                    200,
+                    INDEXNOW_KEY.encode("utf-8"),
+                    "text/plain; charset=utf-8",
                     indexable=True,
                 )
                 return
