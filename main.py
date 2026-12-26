@@ -650,7 +650,9 @@ YORDAM = (
     "📅 <b>Kunlik test</b> — fan tanlab yoki random, kuniga 20 ta savol\n"
     "🎲 <b>Random</b> — har safar barcha fanlardan yangi 30 ta savol\n\n"
     "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n"
-    "🌐 <b>Tasdiqlash:</b> sertifikatdagi QR kod yoki kod orqali Meros Bilim saytida tekshiring.\n\n"
+    "🌐 <b>Tasdiqlash:</b> sertifikatdagi QR kod yoki kod orqali Meros Bilim saytida tekshiring.\n"
+    "🌐 <b>Sayt:</b> https://legend-917-bot.onrender.com/\n"
+    "👨‍💻 <b>Ishlab chiqaruvchi:</b> @cs_legenda\n\n"
     "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
 

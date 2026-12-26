@@ -39,12 +39,16 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 Bot bilan bir jarayonda, Render bergan `PORT` da Meros Bilim logotipli tekshiruv sayti ham ishlaydi:
 
-- `https://legend-917-bot.onrender.com/` — bosh sahifa: logotip, sertifikat kodini kiritish maydoni va yuqorida uch til tanlagichi.
-- Sayt tepasida `UZB`, `RUS`, `ING` til tanlagichi bor: `UZB` — yangi o'zbek (lotin) tili, `RUS` — ruscha, `ING` — inglizcha. Til `?lang=uz`, `?lang=ru`, `?lang=en` orqali tanlanadi (standart — o'zbekcha); tanlangan til bosh sahifa, natija, xato sahifalari va forma yuborishda saqlanadi, natija sahifasida sertifikat kodi ham til almashtirganda yo'qolmaydi.
+- `https://legend-917-bot.onrender.com/` — bosh sahifa: logotip, sertifikat kodini kiritish maydoni, yuqorida **"Biz haqimizda"** havolasi va uch til tanlagichi.
+- `https://legend-917-bot.onrender.com/about` — **"Biz haqimizda"** sahifasi: MB logotipi bosilganda ochiladi (`/haqimizda` va `/biz-haqimizda` ham shu sahifaga olib boradi). Rasmiy uslubda: platforma haqida ma'lumot, `2 fan`, `20 + 30`, `85%+`, `24/7` ko'rsatkichlari, imkoniyatlar roʻyxati, sertifikat berish qoidalari, tekshirish tartibi, xavfsizlik va rasmiy maʼlumotlar (`@legend_917_bot`, `@cs_legenda`, sayt manzili). Sahifa uch tilda ham ishlaydi (`/about?lang=ru`, `/about?lang=en`) va yuqorida "← Bosh sahifa" havolasi bor.
+- **Qoʻllab-quvvatlash bloki** (barcha sahifalarda, pastda): `Telegram` tugmasi avval rasmiy botni (`https://t.me/legend_917_bot`) yangi oynada ochadi, shu zahoti saytda ishlab chiqaruvchi bilan bogʻlanish havolasi — `@cs_legenda` (`https://t.me/cs_legenda`) paydo boʻladi. Tanlov brauzerda (`localStorage`, `mb_support_clicked`) eslab qolinadi; JavaScript oʻchirilgan boʻlsa, `@cs_legenda` `<noscript>` orqali baribir koʻrsatiladi. Bot menyusidagi `/help` matnida ham sayt va ishlab chiqaruvchi koʻrsatilgan.
+- Sayt tepasida `UZB`, `RUS`, `ING` til tanlagichi bor: `UZB` — yangi o'zbek (lotin) tili, `RUS` — ruscha, `ING` — inglizcha. Til `?lang=uz`, `?lang=ru`, `?lang=en` orqali tanlanadi (standart — o'zbekcha); tanlangan til bosh sahifa, "Biz haqimizda", natija, xato sahifalari va forma yuborishda saqlanadi, natija sahifasida sertifikat kodi ham til almashtirganda yo'qolmaydi.
 - `https://legend-917-bot.onrender.com/verify?code=MB-NAMUN-A0001` — sertifikat tekshiruv natijasini ko'rish (QR ham shu manzilga olib boradi); ruscha va inglizcha uchun `&lang=ru` yoki `&lang=en` qo'shiladi.
 - To'liq ma'lumotlar — egasining ismi, fan, foiz, to'g'ri javoblar soni, nima uchun va qachon berilgani (O'zbekiston vaqti), holati — **faqat to'g'ri sertifikat kodi kiritilganda yoki QR kod skanerlanganda** ochiladi. Boshqa hollarda umumiy "topilmadi" javobi qaytadi. Saytda barcha haqiqiy yozuvlar kabi namunaviy yozuvlar ham "Rasmiy sertifikat" va "Meros Bilim boti (@legend_917_bot) orqali berilgan rasmiy sertifikat" deb ko'rsatiladi; "Namuna" belgisi ishlatilmaydi.
 - Kod kichik/katta harfda, bo'sh joylar yoki chiziqchalarsiz ham kiritilishi mumkin (`mbnamuna0001` kabi). Yangi `MB-...` kodlarida maydon `MB-` prefiksini va chiziqchalarini avtomatik qo'yadi; kod to'liq bo'lmasa, "Tekshirish" bosilganda maydon qizil bo'lib, nechta harf yetishmayotganini yozadi (masalan, "1 ta harf kerak", ruscha "Не хватает символов: 1", inglizcha "1 character needed"). Kod formati tekshiriladi, bir IP dan ko'p noto'g'ri urinishlar 10 daqiqaga cheklanadi (brute-force himoyasi).
-- Sayt sahifalari HTML-ekranlash (XSS himoyasi), `no-store` keshlash taqiqi, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` va `X-Robots-Tag: noindex` sarlavhalari bilan chiqariladi; sertifikat kodlari server logiga yozilmaydi. Tashqi skript ishlatilmaydi: til xatolari va kod formati `/static/verify.js` orqali boshqariladi.
+- Sayt sahifalari HTML-ekranlash (XSS himoyasi), `no-store` keshlash taqiqi, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` sarlavhalari bilan chiqariladi; sertifikat kodlari server logiga yozilmaydi. Tashqi skript ishlatilmaydi: til xatolari, kod formati va qo'llab-quvvatlash tugmasi `/static/verify.js` orqali boshqariladi.
+- **SEO / Google uchun:** bosh sahifa va "Biz haqimizda" `meta robots: index, follow, max-image-preview:large` bilan ochiladi (`X-Robots-Tag: noindex` yuborilmaydi); natija, xato va 404 sahifalari `noindex, nofollow, noarchive` bo'lib qoladi (maxfiy ma'lumot qidiruvga tushmaydi). Bosh sahifa va `/about` da `canonical`, `hreflang` (uz/ru/en + x-default), Open Graph/Twitter teglari va JSON-LD (`EducationalOrganization`, `WebSite`, `WebPage`/`AboutPage`; `sameAs`: bot va ishlab chiqaruvchi) bor. `/robots.txt` indekslashga ruxsat beradi, `/verify`, `/tekshirish`, `/sertifikat`, `/healthz` ni yopadi va `Sitemap` ni ko'rsatadi; `/sitemap.xml` ikkala sahifaning uch til variantini `hreflang` bilan beradi. Google Search Console tasdiqlash kodi `GOOGLE_SITE_VERIFICATION` env orqali qo'shiladi (meta teg bo'lib chiqadi). Brend nomi yonida oltin "Rasmiy sayt ✓" belgisi turadi.
+- **Muhim (Google "galochka"si):** Google'da "Meros Bilim" deb yozganda sayt chiqishi uchun uni Search Console'ga qo'shib, `sitemap.xml` ni yuborish va indekslashni so'rash kerak (sayt tomoni tayyor). **Galochka** (masalan, Google qidiruvidagi yoki xaritadagi tasdiqlangan belgi) sayt kodi bilan qo'yilmaydi — uni faqat hisob egasi Google Business Profile / Search Console egalik tasdiqlashidan o'tib oladi. Telegram'dagi ko'k galochka ham Fragment orqali rasmiy username sotib olishni talab qiladi.
 - Saytda tekshirish uchun `MB-NAMUN-A0001`, `MB-SWVWD-S7M83` va `MB-3HXXS-YNR7M` (Abdug'aniyev Muhammad — oddiy Ingliz tili testi, 120/136 = 88%, `is_demo=0`) yozuvlari avtomatik qo'shiladi. Sertifikat namunalari ham aynan shu kodlar bilan `sample_certificate.png`, `sample_certificate_ibrohim.png` va `certificate_abduganiyev_muhammad.png` fayllarida.
 - `/healthz` — bot va sayt ishlayotganini tekshiruvchi oddiy javob (`Meros Bilim boti ishlayapti`).
 - Sayt manzili `PUBLIC_BASE_URL` (yoki Render'ning `RENDER_EXTERNAL_URL`) orqali o'zgartiriladi; standart qiymat — `https://legend-917-bot.onrender.com`.
@@ -73,10 +77,11 @@ Kerak: GitHub akkaunti (kodni repoga qo'yish uchun) va [Render](https://render.c
    - `PASSWORD` = siz tanlagan kuchli parol
    - `SHUFFLE_QUESTIONS` = `0` (ixtiyoriy, `1` qilsangiz savollar aralashadi)
 4. **Deploy** ni bosing. Tayyor bo'lgach, sayt manzili beriladi: `https://legend-917-bot.onrender.com`.
-5. **Muhim (free plan):** Render bepul xizmat 15 daqiqa harakatsizlikdan keyin uxlab qoladi. Bot doim javob berishi uchun:
-   - Repodagi `.github/workflows/keepalive.yml` GitHub Actions orqali har 10 daqiqada `https://legend-917-bot.onrender.com/` manzilini ping qiladi (repo'da **Actions** yoqilgan bo'lsin);
-   - yoki [UptimeRobot](https://uptimerobot.com) / [cron-job.org](https://cron-job.org) da shu manzilni har 5-10 daqiqada HTTP tekshirib turishga qo'ying;
-   - yoki Render'da pullik plan oling.
+5. **Muhim (free plan):** Render bepul xizmat 15 daqiqa harakatsizlikdan keyin uxlab qoladi. Bot va sayt doim javob berishi uchun:
+   - Repodagi `.github/workflows/keepalive.yml` GitHub Actions orqali `https://legend-917-bot.onrender.com/healthz` manzilini uyg'oq tutadi: ish har 15 daqiqada navbatga qo'yiladi va bitta ish ~5 soat 45 daqiqa davomida har 4 daqiqada ping yuboradi (GitHub cron ba'zan 40–50 daqiqagacha kechikadi, shuning uchun uzluksiz tsikl ishlatiladi; bir vaqtda faqat bitta ish ketadi). Repoda **Actions** yoqilgan bo'lsin. 60 kun repo'da o'zgarish bo'lmasa, GitHub rejalashtirilgan workflow'larni o'chirib qo'yadi — o'shanda Actions bo'limidan qayta yoqing.
+   - Render bepul planda oyiga **750 soat** beradi: bitta xizmat 24/7 ishlasa ham (oyiga ~720–744 soat) bu limitga sig'adi, lekin boshqa bepul xizmatlar bilan bo'lishmang.
+   - Qo'shimcha kafolat uchun [UptimeRobot](https://uptimerobot.com) yoki [cron-job.org](https://cron-job.org) da shu `/healthz` manzilini har 5 daqiqada tekshirib turishga qo'yish mumkin (GitHub Actions kechikkan paytlarda ham uyg'oq tutadi).
+   - Yoki Render'da pullik plan oling (u holda uyqu umuman bo'lmaydi).
 6. Eslatma: bepul planda disk vaqtinchalik — har deploy/restartda statistika, "xatolar" va sertifikatlarni tekshirish bazasi tozalanadi. Savollar `tests.json` dan har doim qayta yuklanadi.
 
 ### Render API orqali avtomatik (API key bilan)
@@ -161,9 +166,10 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 ```
 
 - **Lokalda:** `C:\Users\aibro\legend_bot\.env` faylini tahrirlang.
-- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`, `PUBLIC_BASE_URL` (ixtiyoriy).
+- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`, `PUBLIC_BASE_URL` (ixtiyoriy), `GOOGLE_SITE_VERIFICATION` (ixtiyoriy — Search Console tasdiqlash kodi).
 - `SHUFFLE_QUESTIONS=1` qilsangiz savollar tartibi aralashadi.
-- `PUBLIC_BASE_URL` — sertifikatdagi QR kod va tekshirish havolasi uchun manzil. Render o'zi `RENDER_EXTERNAL_URL` ni beradi, shuning uchun odatda qo'lda kiritish shart emas.
+- `PUBLIC_BASE_URL` — sertifikatdagi QR kod, tekshirish havolasi, `canonical`, `sitemap.xml` va JSON-LD uchun manzil. Render o'zi `RENDER_EXTERNAL_URL` ni beradi, shuning uchun odatda qo'lda kiritish shart emas.
+- `GOOGLE_SITE_VERIFICATION` — Google Search Console bergan HTML teg kodi (`google-site-verification` meta tegi barcha indekslanadigan sahifalarga chiqadi).
 - `config.py` avval hosting Environment Variables'ni, keyin `.env` faylini o'qiydi.
 
 > ⚠️ **Xavfsizlik:** `.env` faylini hech kimga bermang va gitga qo'shmang (`.gitignore` da allaqachon chiqarilgan). GitHub repo'ni **private** qiling. Token tarqalgan bo'lsa, @BotFather orqali `/revoke` qilib yangisini oling.
@@ -172,17 +178,17 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 
 - `main.py` — bot logikasi (+ Render uchun veb-server, `PORT` env bo'lsa).
 - `certificate.py` — 85%+ natija uchun yangi shablon asosida QR kodli sertifikat rasmini (PNG) chizadi.
-- `web_verify.py` — sertifikat tekshirish sayti (bosh sahifa, `/verify`, logotip, xavfsizlik sarlavhalari, urinishlar chegarasi).
+- `web_verify.py` — sertifikat tekshirish sayti (bosh sahifa, `/about`, `/verify`, `/robots.txt`, `/sitemap.xml`, qo'llab-quvvatlash bloki, SEO/JSON-LD, logotip, xavfsizlik sarlavhalari, urinishlar chegarasi).
 - `config.py` — sozlamalarni o'qiydi (Environment Variables + `.env`), `PUBLIC_BASE_URL` ni ham.
 - `.env` — token va parol (lokalda; gitga qo'shilmaydi).
 - `tests.json` — fanlar va savollar bazasi.
 - `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`, `qrcode`).
-- `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/fonts/` — sertifikat shriftlari (`DejaVu Serif Bold` — ism-familiya, sana va muhr yozuvlari, `DejaVu Sans Bold` — QR kod yozuvlari; `Great Vibes` hozircha ishlatilmaydi).
+- `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/verify.js` — sayt skripti (kod maydoni avtomatik formati, qo'llab-quvvatlash tugmasi); `assets/fonts/` — sertifikat shriftlari (`DejaVu Serif Bold` — ism-familiya, sana va muhr yozuvlari, `DejaVu Sans Bold` — QR kod yozuvlari; `Great Vibes` hozircha ishlatilmaydi).
 - `assets/certificate_base.png` — tozalangan yangi sertifikat shabloni; `assets/certificate_template_original.png` — asl shablon nusxasi; `assets/signature.png` — imzo rasmi.
 - `sample_certificate.png`, `sample_certificate_ibrohim.png`, `certificate_abduganiyev_muhammad.png` — tayyor sertifikatlar (`MB-NAMUN-A0001`, `MB-SWVWD-S7M83`, `MB-3HXXS-YNR7M`).
 - `names.py` — ism-familiyadagi bosh harflarni katta qilish (`format_full_name`).
 - `render.yaml` — Render Blueprint konfiguratsiyasi.
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
-- `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.
+- `.github/workflows/keepalive.yml` — Render free xizmatni 24/7 uyg'oq tutish uchun GitHub Actions: har 15 daqiqada navbatga qo'yiladigan, ~5 soat 45 daqiqa davomida har 4 daqiqada `/healthz` ni ping qiladigan uzluksiz ish.
 - `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
 - `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar, sertifikatlar va kunlik limit (`daily_usage`; O'zbekiston sanasi bo'yicha, SQLite'da saqlanadi).

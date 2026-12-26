@@ -8,6 +8,8 @@ sertifikatdagi QR kodni skanerlash orqali ko'rsatiladi.
 from __future__ import annotations
 
 import html
+import json
+import os
 import re
 import sqlite3
 import threading
@@ -39,9 +41,17 @@ FALLBACK_LOGO_PATH = ASSETS_DIR / "avatar.png"
 TZ_UZ = timezone(timedelta(hours=5))
 DEMO_CODE = "MB-NAMUN-A0001"
 VERIFY_JS_PATH = ASSETS_DIR / "verify.js"
-VERIFY_JS_URL = "/static/verify.js?v=2"  # JS o'zgarganda versiyani oshiring (brauzer keshi uchun)
+VERIFY_JS_URL = "/static/verify.js?v=3"  # JS o'zgarganda versiyani oshiring (brauzer keshi uchun)
 CODE_RE = re.compile(r"^[A-Z0-9]{2,10}(?:-[A-Z0-9]{2,12}){1,4}$")
 MB_BODY_LEN = 10
+
+# Rasmiy havolalar
+BOT_URL = "https://t.me/legend_917_bot"
+BOT_HANDLE = "@legend_917_bot"
+DEV_URL = "https://t.me/cs_legenda"
+DEV_HANDLE = "@cs_legenda"
+ABOUT_PATHS = ("/about", "/haqimizda", "/biz-haqimizda")
+OG_LOCALES = {"uz": "uz_UZ", "ru": "ru_RU", "en": "en_US"}
 
 SUBJECT_KEYS = {
     "ingliz": "subject_ingliz",
@@ -165,19 +175,44 @@ def _e(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
+def _base_url() -> str:
+    return str(getattr(config, "PUBLIC_BASE_URL", "") or "").rstrip("/")
+
+
 def _home_href(lang: str) -> str:
     lang = normalize_lang(lang)
     return "/" if lang == DEFAULT_LANG else f"/?lang={lang}"
 
 
-def _lang_href(lang: str, code: str = "") -> str:
+def _about_href(lang: str) -> str:
+    lang = normalize_lang(lang)
+    return "/about" if lang == DEFAULT_LANG else f"/about?lang={lang}"
+
+
+def _page_url(path: str, lang: str) -> str:
+    """Sayfaning to'liq (absolute) manzili — canonical, OG va sitemap uchun."""
+    base = _base_url()
+    lang = normalize_lang(lang)
+    if path == "/":
+        suffix = "/" if lang == DEFAULT_LANG else f"/?lang={lang}"
+    elif path == "/about":
+        suffix = "/about" if lang == DEFAULT_LANG else f"/about?lang={lang}"
+    else:
+        suffix = path
+    return base + suffix
+
+
+def _lang_href(lang: str, code: str = "", path: str = "/") -> str:
+    lang = normalize_lang(lang)
     code = (code or "").strip()
-    if code:
-        return "/verify?" + urlencode({"code": code, "lang": normalize_lang(lang)})
-    return "/?" + urlencode({"lang": normalize_lang(lang)})
+    if path == "/verify":
+        return "/verify?" + urlencode({"code": code, "lang": lang})
+    if path == "/about":
+        return "/about?" + urlencode({"lang": lang})
+    return "/?" + urlencode({"lang": lang})
 
 
-def _lang_switch(lang: str, code: str = "") -> str:
+def _lang_switch(lang: str, code: str = "", path: str = "/") -> str:
     lang = normalize_lang(lang)
     items = []
     for item_lang in LANGS:
@@ -186,7 +221,7 @@ def _lang_switch(lang: str, code: str = "") -> str:
         aria = ' aria-current="true"' if active else ""
         title = LANG_NAMES[item_lang]
         items.append(
-            f'<a href="{_e(_lang_href(item_lang, code))}" hreflang="{item_lang}" '
+            f'<a href="{_e(_lang_href(item_lang, code, path))}" hreflang="{item_lang}" '
             f'lang="{item_lang}" title="{_e(title)}"{cls}{aria}>'
             f"{LANG_LABELS[item_lang]}</a>"
         )
@@ -225,38 +260,222 @@ def _form_html(
     """
 
 
-def _page(title: str, body: str, *, lang: str = DEFAULT_LANG, code: str = "") -> str:
+def _structured_data(lang: str, path: str = "/") -> str:
+    """Google uchun JSON-LD: Meros Bilim tashkiloti, sayti va sahifa ma'lumotlari."""
     lang = normalize_lang(lang)
+    base = _base_url()
+    org_id = base + "/#organization"
+    site_id = base + "/#website"
+    description = tr(lang, "seo_description")
+    graph: list[dict] = [
+        {
+            "@type": "EducationalOrganization",
+            "@id": org_id,
+            "name": "Meros Bilim",
+            "alternateName": ["Meros Bilim bot", "Meros Bilim — sertifikat tekshiruvi"],
+            "url": base + "/",
+            "logo": {
+                "@type": "ImageObject",
+                "url": base + "/static/logo.png",
+            },
+            "image": base + "/static/logo.png",
+            "description": description,
+            "slogan": "Test • Oʻrgan • Yut",
+            "sameAs": [BOT_URL, DEV_URL],
+            "contactPoint": {
+                "@type": "ContactPoint",
+                "contactType": "customer support",
+                "url": DEV_URL,
+                "availableLanguage": ["uz", "ru", "en"],
+            },
+        },
+        {
+            "@type": "WebSite",
+            "@id": site_id,
+            "name": "Meros Bilim",
+            "alternateName": ["Meros Bilim bot", "Meros Bilim sertifikat tekshiruvi"],
+            "url": base + "/",
+            "inLanguage": list(LANGS),
+            "publisher": {"@id": org_id},
+        },
+    ]
+    if path == "/about":
+        graph.append(
+            {
+                "@type": "AboutPage",
+                "@id": base + "/about#webpage",
+                "url": _page_url("/about", lang),
+                "name": tr(lang, "about_title"),
+                "description": tr(lang, "about_meta_description"),
+                "inLanguage": lang,
+                "isPartOf": {"@id": site_id},
+                "about": {"@id": org_id},
+                "publisher": {"@id": org_id},
+            }
+        )
+    else:
+        graph.append(
+            {
+                "@type": "WebPage",
+                "@id": base + "/#webpage",
+                "url": _page_url("/", lang),
+                "name": tr(lang, "landing_title"),
+                "description": description,
+                "inLanguage": lang,
+                "isPartOf": {"@id": site_id},
+                "about": {"@id": org_id},
+            }
+        )
+    payload = {"@context": "https://schema.org", "@graph": graph}
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return raw.replace("<", "\\u003c")
+
+
+def _seo_head(lang: str, title: str, path: str, description: str) -> str:
+    lang = normalize_lang(lang)
+    base = _base_url()
+    canonical = _page_url(path, lang)
+    image = base + "/static/logo.png"
+    alternates = [
+        f'<link rel="alternate" hreflang="{l}" href="{_e(_page_url(path, l))}">'
+        for l in LANGS
+    ]
+    alternates.append(
+        f'<link rel="alternate" hreflang="x-default" href="{_e(_page_url(path, DEFAULT_LANG))}">'
+    )
+    verification = ""
+    google_code = (os.getenv("GOOGLE_SITE_VERIFICATION") or "").strip()
+    if google_code:
+        verification = (
+            f'\n  <meta name="google-site-verification" content="{_e(google_code)}">'
+        )
+    return f"""<link rel="canonical" href="{_e(canonical)}">
+  {chr(10).join("  " + item for item in alternates)}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Meros Bilim">
+  <meta property="og:locale" content="{OG_LOCALES[lang]}">
+  <meta property="og:title" content="{_e(title)}">
+  <meta property="og:description" content="{_e(description)}">
+  <meta property="og:url" content="{_e(canonical)}">
+  <meta property="og:image" content="{_e(image)}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{_e(title)}">
+  <meta name="twitter:description" content="{_e(description)}">
+  <meta name="twitter:image" content="{_e(image)}">{verification}
+  <script type="application/ld+json">{_structured_data(lang, path)}</script>"""
+
+
+def _top_nav(lang: str, path: str, indexable: bool) -> str:
+    if path == "/about":
+        return (
+            f'<a class="top-link" href="{_e(_home_href(lang))}">'
+            f'<span aria-hidden="true">←</span> {_e(tr(lang, "nav_home"))}</a>'
+        )
+    if indexable and path == "/":
+        return (
+            f'<a class="top-link" href="{_e(_about_href(lang))}">'
+            f'{_e(tr(lang, "nav_about"))}</a>'
+        )
+    return ""
+
+
+def _support_html(lang: str) -> str:
+    """Qo'llab-quvvatlash bloki: Telegram tugmasi avval botni ochadi, so'ng
+    saytda ishlab chiqaruvchi bilan bog'lanish (@cs_legenda) ko'rinadi."""
+    lang = normalize_lang(lang)
+    tg_icon = (
+        '<svg class="tg-ico" viewBox="0 0 24 24" width="20" height="20" '
+        'aria-hidden="true" focusable="false"><path fill="currentColor" '
+        'd="M21.6 3.4L2.9 10.6c-1 .4-1 1.7.1 2l4.5 1.4 1.7 5.2c.3.8 1.2 1 1.8.4l2.5-2.4 '
+        '4.6 3.4c.7.5 1.7.1 1.9-.8l3.1-15c.2-1-.6-1.8-1.5-1.4zM8.6 13.6l9.5-6.8-7.7 7.7-.3 '
+        '3.4-1.5-4.3z"/></svg>'
+    )
+    return f"""
+    <section class="support" aria-label="{_e(tr(lang, "support_aria"))}">
+      <h2 class="support-title">{_e(tr(lang, "support_title"))}</h2>
+      <p class="support-text">{_e(tr(lang, "support_text"))}</p>
+      <a class="btn-tg" id="tg-support" href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{tg_icon}<span>{_e(tr(lang, "support_btn"))}</span></a>
+      <p class="support-hint">{_e(tr(lang, "support_hint"))}</p>
+      <div class="dev-contact" id="dev-contact" hidden>
+        <span class="dev-label">{_e(tr(lang, "dev_label"))}</span>
+        <a class="btn-dev" id="dev-link" href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a>
+      </div>
+      <noscript>
+        <p class="dev-noscript"><span class="dev-label">{_e(tr(lang, "dev_label"))}</span> <a class="dev-inline" href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a></p>
+      </noscript>
+    </section>"""
+
+
+def _footer_html(lang: str) -> str:
+    lang = normalize_lang(lang)
+    return f"""
+    {_support_html(lang)}
+    <footer class="foot">
+      <nav class="foot-nav" aria-label="{_e(tr(lang, "footer_nav_aria"))}">
+        <a href="{_e(_home_href(lang))}">{_e(tr(lang, "nav_home"))}</a>
+        <span aria-hidden="true">·</span>
+        <a href="{_e(_about_href(lang))}">{_e(tr(lang, "nav_about"))}</a>
+      </nav>
+      <p>{_e(tr(lang, "footer_service"))}</p>
+      <p class="foot-muted">Telegram: <a href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{BOT_HANDLE}</a></p>
+    </footer>"""
+
+
+def _page(
+    title: str,
+    body: str,
+    *,
+    lang: str = DEFAULT_LANG,
+    code: str = "",
+    indexable: bool = False,
+    path: str = "/",
+    description: str | None = None,
+) -> str:
+    lang = normalize_lang(lang)
+    code = (code or "").strip()
+    lang_path = "/verify" if code else ("/about" if path == "/about" else "/")
+    desc = description or tr(lang, "meta_description")
+    robots = (
+        '<meta name="robots" content="index, follow, max-image-preview:large">'
+        if indexable
+        else '<meta name="robots" content="noindex, nofollow, noarchive">'
+    )
+    seo = _seo_head(lang, title, path, desc) if indexable else ""
+    badge = (
+        '<span class="verified-badge" role="img" '
+        f'aria-label="{_e(tr(lang, "verified_title"))}" title="{_e(tr(lang, "verified_title"))}">'
+        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">'
+        '<path fill="currentColor" d="M12 1.7l2.6 2 3.3-.3 1.1 3.1 3 1.4-.9 3.2.9 3.2-3 1.4-1.1 3.1-3.3-.3-2.6 2-2.6-2-3.3.3-1.1-3.1-3-1.4.9-3.2-.9-3.2 3-1.4L5 3.4l3.3.3z"/>'
+        '<path fill="#07162f" d="M10.55 15.55l-3-3 1.3-1.3 1.7 1.7 4.55-4.55 1.3 1.3z"/></svg></span>'
+    )
     return f"""<!doctype html>
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05132d">
-  <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="description" content="{_e(tr(lang, "meta_description"))}">
+  {robots}
+  <meta name="description" content="{_e(desc)}">
   <title>{_e(title)}</title>
+  {seo}
   <link rel="icon" type="image/png" href="/static/logo.png">
   <style>{CSS}</style>
 </head>
 <body>
   <div class="backdrop" aria-hidden="true"></div>
   <main class="wrap">
-    <div class="topbar">{_lang_switch(lang, code)}</div>
+    <div class="topbar">{_top_nav(lang, path, indexable)}{_lang_switch(lang, code, path=lang_path)}</div>
     <header class="brand">
-      <a class="brand-logo" href="{_e(_home_href(lang))}" aria-label="{_e(tr(lang, "home_aria"))}">
+      <a class="brand-logo" href="{_e(_about_href(lang))}" aria-label="{_e(tr(lang, "about_logo_aria"))}" title="{_e(tr(lang, "nav_about"))}">
         <img src="/static/logo.png" width="116" height="116" alt="{_e(tr(lang, "logo_alt"))}">
       </a>
       <div class="brand-text">
-        <span class="brand-name">MEROS BILIM</span>
+        <span class="brand-name">MEROS BILIM {badge}</span>
         <span class="brand-tag">{_e(tr(lang, "brand_tag"))}</span>
       </div>
     </header>
     {body}
-    <footer class="foot">
-      <p>{_e(tr(lang, "footer_service"))}</p>
-      <p class="foot-muted">Telegram: <a href="https://t.me/legend_917_bot" rel="noopener noreferrer">@legend_917_bot</a></p>
-    </footer>
+    {_footer_html(lang)}
   </main>
   <script src="{VERIFY_JS_URL}" defer></script>
 </body>
@@ -269,8 +488,12 @@ def render_landing(
     *,
     field_error: str | None = None,
     lang: str = DEFAULT_LANG,
+    indexable: bool | None = None,
 ) -> str:
     lang = normalize_lang(lang)
+    if indexable is None:
+        # Xato bilan qayta ko'rsatilgan forma (400) indekslanmaydi.
+        indexable = not (error or field_error or code)
     alert = (
         f'<div class="alert alert-error" role="alert"><span aria-hidden="true">!</span>{_e(error)}</div>'
         if error
@@ -306,7 +529,126 @@ def render_landing(
       </article>
     </section>
     """
-    return _page(tr(lang, "landing_title"), body, lang=lang, code=code)
+    return _page(
+        tr(lang, "landing_title"),
+        body,
+        lang=lang,
+        indexable=indexable,
+        path="/",
+        description=tr(lang, "seo_description"),
+    )
+
+
+def render_about(lang: str = DEFAULT_LANG) -> str:
+    """MB logo bosilganda ochiladigan rasmiy "Biz haqimizda" sahifasi."""
+    lang = normalize_lang(lang)
+    base = _base_url()
+    host = urlsplit(base).netloc or base
+    facts = "\n".join(
+        f'      <div class="fact"><strong>{_e(tr(lang, f"about_fact{i}_title"))}</strong>'
+        f'<span>{_e(tr(lang, f"about_fact{i}_text"))}</span></div>'
+        for i in range(1, 5)
+    )
+    offers = "\n".join(
+        f'        <li>{_e(tr(lang, f"about_offer_{i}"))}</li>' for i in range(1, 6)
+    )
+    body = f"""
+    <section class="card about-hero">
+      <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "about_eyebrow"))}</div>
+      <h1>{tr(lang, "about_h1")}</h1>
+      <p class="lead">{_e(tr(lang, "about_lead"))}</p>
+      <div class="facts" aria-label="{_e(tr(lang, "about_facts_aria"))}">
+{facts}
+      </div>
+    </section>
+    <section class="card about-section">
+      <h2>{_e(tr(lang, "about_who_title"))}</h2>
+      <p>{_e(tr(lang, "about_who_p1"))}</p>
+      <p>{_e(tr(lang, "about_who_p2"))}</p>
+    </section>
+    <section class="card about-section">
+      <h2>{_e(tr(lang, "about_what_title"))}</h2>
+      <ul class="about-list">
+{offers}
+      </ul>
+    </section>
+    <div class="about-two">
+      <section class="card about-section">
+        <h2>{_e(tr(lang, "about_cert_title"))}</h2>
+        <p>{_e(tr(lang, "about_cert_p1"))}</p>
+        <p>{_e(tr(lang, "about_cert_p2"))}</p>
+      </section>
+      <section class="card about-section">
+        <h2>{_e(tr(lang, "about_verify_title"))}</h2>
+        <p>{_e(tr(lang, "about_verify_p1"))}</p>
+      </section>
+    </div>
+    <section class="card about-section">
+      <h2>{_e(tr(lang, "about_security_title"))}</h2>
+      <p>{_e(tr(lang, "about_security_p1"))}</p>
+    </section>
+    <section class="card about-section">
+      <h2>{_e(tr(lang, "about_contacts_title"))}</h2>
+      <dl class="about-dl">
+        <div><dt>{_e(tr(lang, "about_c_org"))}</dt><dd>{_e(tr(lang, "about_c_org_v"))}</dd></div>
+        <div><dt>{_e(tr(lang, "about_c_type"))}</dt><dd>{_e(tr(lang, "about_c_type_v"))}</dd></div>
+        <div><dt>{_e(tr(lang, "about_c_bot"))}</dt><dd><a href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{BOT_HANDLE}</a></dd></div>
+        <div><dt>{_e(tr(lang, "about_c_site"))}</dt><dd><a href="{_e(base)}/">{_e(host)}</a></dd></div>
+        <div><dt>{_e(tr(lang, "about_c_dev"))}</dt><dd><a href="{DEV_URL}" target="_blank" rel="noopener noreferrer">{DEV_HANDLE}</a></dd></div>
+        <div><dt>{_e(tr(lang, "about_c_lang"))}</dt><dd>{_e(tr(lang, "about_c_lang_v"))}</dd></div>
+      </dl>
+      <div class="about-actions">
+        <a class="btn-primary" href="{_e(_home_href(lang))}">{_e(tr(lang, "about_cta_verify"))}</a>
+        <a class="btn-ghost" href="{BOT_URL}" target="_blank" rel="noopener noreferrer">{_e(tr(lang, "about_cta_bot"))}</a>
+      </div>
+    </section>
+    """
+    return _page(
+        tr(lang, "about_title"),
+        body,
+        lang=lang,
+        indexable=True,
+        path="/about",
+        description=tr(lang, "about_meta_description"),
+    )
+
+
+def render_robots_txt() -> str:
+    base = _base_url()
+    return "\n".join(
+        [
+            "User-agent: *",
+            "Allow: /",
+            "Disallow: /verify",
+            "Disallow: /tekshirish",
+            "Disallow: /sertifikat",
+            "Disallow: /healthz",
+            "",
+            f"Sitemap: {base}/sitemap.xml",
+            "",
+        ]
+    )
+
+
+def render_sitemap() -> str:
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ]
+    for path in ("/", "/about"):
+        for lang in LANGS:
+            links = "".join(
+                f'<xhtml:link rel="alternate" hreflang="{l}" href="{_e(_page_url(path, l))}"/>'
+                for l in LANGS
+            )
+            links += (
+                f'<xhtml:link rel="alternate" hreflang="x-default" '
+                f'href="{_e(_page_url(path, DEFAULT_LANG))}"/>'
+            )
+            parts.append(f"<url><loc>{_e(_page_url(path, lang))}</loc>{links}</url>")
+    parts.append("</urlset>")
+    return "\n".join(parts) + "\n"
 
 
 def render_certificate(record: dict, lang: str = DEFAULT_LANG) -> str:
@@ -858,6 +1200,200 @@ code {
 .foot-muted { color: #8499bd; }
 .foot a { color: var(--gold-light); text-decoration: none; }
 .foot a:hover { text-decoration: underline; }
+.topbar { align-items: center; gap: 10px; }
+.top-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  background: rgba(3, 16, 38, 0.72);
+  color: var(--gold-light);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+}
+.top-link:hover { background: rgba(212, 175, 55, 0.16); color: #fffaf0; }
+.lang-switch { margin-left: auto; }
+.brand-name {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.verified-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--gold-light);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+  flex: 0 0 auto;
+}
+/* Qo'llab-quvvatlash: Telegram tugmasi -> bot, so'ng ishlab chiqaruvchi */
+.support {
+  margin: 26px auto 20px;
+  max-width: 640px;
+  padding: 24px 22px 22px;
+  border-radius: 22px;
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  background: linear-gradient(180deg, rgba(10, 33, 74, 0.88), rgba(4, 17, 40, 0.94));
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.support-title {
+  margin: 0 0 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(19px, 3.2vw, 23px);
+  color: #fff6e2;
+  letter-spacing: 0.03em;
+}
+.support-text { margin: 0 auto 18px; max-width: 520px; color: #b9c9e6; font-size: 13.5px; line-height: 1.6; }
+a.btn-tg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 30px;
+  border-radius: 15px;
+  color: #07162f;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
+  box-shadow: 0 12px 28px rgba(201, 151, 50, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+a.btn-tg:hover { filter: brightness(1.05); transform: translateY(-1px); text-decoration: none; }
+.btn-tg .tg-ico { flex: 0 0 auto; }
+.support-hint { margin: 12px 0 0; color: #8fa5cc; font-size: 12px; line-height: 1.5; }
+.dev-contact {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px dashed rgba(212, 175, 55, 0.3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: devReveal 0.28s ease both;
+}
+.dev-contact[hidden] { display: none !important; }
+@keyframes devReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.dev-label { color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+a.btn-dev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.08);
+  color: var(--gold-light);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+a.btn-dev:hover { background: rgba(212, 175, 55, 0.18); text-decoration: none; }
+.dev-noscript { margin: 14px 0 0; font-size: 13px; color: #c9d6ef; }
+.dev-inline { color: var(--gold-light); font-weight: 700; }
+.foot-nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+.foot-nav a { color: #d9c58f; font-weight: 600; }
+/* "Biz haqimizda" sahifasi */
+.about-hero { margin-bottom: 16px; }
+.about-hero .lead { margin-bottom: 22px; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fact {
+  padding: 16px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(212, 175, 55, 0.25);
+  background: rgba(3, 15, 36, 0.55);
+  text-align: center;
+}
+.fact strong {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(22px, 3.6vw, 28px);
+  color: var(--gold-light);
+  line-height: 1.1;
+  margin-bottom: 5px;
+}
+.fact span { display: block; color: #b9c9e6; font-size: 12px; line-height: 1.45; }
+.about-section { margin-top: 16px; padding: clamp(22px, 4vw, 34px); }
+.about-section h2 {
+  margin: 0 0 12px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(21px, 3.4vw, 27px);
+  color: #fff6e2;
+  line-height: 1.2;
+}
+.about-section p { margin: 0 0 12px; color: #c9d6ef; font-size: 15px; line-height: 1.7; }
+.about-section p:last-child { margin-bottom: 0; }
+.about-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.about-list li {
+  position: relative;
+  padding: 12px 14px 12px 42px;
+  border-radius: 13px;
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  background: rgba(3, 15, 36, 0.45);
+  color: #d6e1f6;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.about-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  color: var(--gold-light);
+  font-weight: 800;
+}
+.about-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+.about-two .about-section { margin-top: 0; }
+.about-dl { margin: 0; border-top: 1px solid rgba(212, 175, 55, 0.24); }
+.about-dl > div {
+  display: flex;
+  gap: 18px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.17);
+}
+.about-dl dt { color: var(--muted); font-size: 13px; flex: 0 0 auto; }
+.about-dl dd { margin: 0; text-align: right; color: #fff8ea; font-size: 14.5px; overflow-wrap: anywhere; }
+.about-dl a { color: var(--gold-light); text-decoration: none; }
+.about-dl a:hover { text-decoration: underline; }
+.about-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 14px;
+  color: #07162f;
+  font-weight: 800;
+  font-size: 15px;
+  text-decoration: none;
+  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
+  box-shadow: 0 10px 26px rgba(201, 151, 50, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.btn-primary:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.about-actions .btn-ghost { height: 50px; }
 @media (max-width: 720px) {
   .info-grid { grid-template-columns: 1fr; }
   .wrap { padding-top: 20px; }
@@ -870,9 +1406,14 @@ code {
   .detail-row dd { text-align: left; }
   .form-row { flex-direction: column; }
   button[type="submit"] { width: 100%; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .about-two { grid-template-columns: 1fr; }
+  .about-dl > div { flex-direction: column; gap: 3px; align-items: flex-start; }
+  .about-dl dd { text-align: left; }
+  .about-actions a { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  * { transition: none !important; animation: none !important; }
 }
 """
 
@@ -959,6 +1500,7 @@ def make_handler(db_path: Path):
             content_type: str,
             *,
             static: bool = False,
+            indexable: bool = False,
             extra_headers: dict[str, str] | None = None,
         ) -> None:
             self.send_response(status)
@@ -970,7 +1512,9 @@ def make_handler(db_path: Path):
             self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
             self.send_header("Cross-Origin-Opener-Policy", "same-origin")
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-            self.send_header("X-Robots-Tag", "noindex, nofollow, noarchive")
+            if not indexable:
+                # Sertifikat natijalari va xato sahifalari qidiruv tizimlariga tushmaydi.
+                self.send_header("X-Robots-Tag", "noindex, nofollow, noarchive")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
@@ -993,20 +1537,31 @@ def make_handler(db_path: Path):
                 except (BrokenPipeError, ConnectionResetError):
                     pass
 
-        def _send_html(self, status: int, page: str) -> None:
-            self._send(status, page.encode("utf-8"), "text/html; charset=utf-8")
+        def _send_html(self, status: int, page: str, *, indexable: bool = False) -> None:
+            self._send(
+                status,
+                page.encode("utf-8"),
+                "text/html; charset=utf-8",
+                indexable=indexable,
+            )
 
         def _send_logo(self) -> None:
             if not logo_bytes:
                 self._send_html(404, render_404())
                 return
-            self._send(200, logo_bytes, "image/png", static=True)
+            self._send(200, logo_bytes, "image/png", static=True, indexable=True)
 
         def _send_verify_js(self) -> None:
             if not verify_js:
                 self._send_html(404, render_404())
                 return
-            self._send(200, verify_js, "text/javascript; charset=utf-8", static=True)
+            self._send(
+                200,
+                verify_js,
+                "text/javascript; charset=utf-8",
+                static=True,
+                indexable=True,
+            )
 
         def log_message(self, fmt, *args):  # noqa: D401
             # SO'ROVLARNI LOGGA YOZMAYMIZ: kodlar maxfiy bo'lishi kerak.
@@ -1023,10 +1578,25 @@ def make_handler(db_path: Path):
                 self._send(200, "Meros Bilim boti ishlayapti".encode("utf-8"), "text/plain; charset=utf-8")
                 return
             if path == "/robots.txt":
-                self._send(200, b"User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8", static=True)
+                self._send(
+                    200,
+                    render_robots_txt().encode("utf-8"),
+                    "text/plain; charset=utf-8",
+                    static=True,
+                    indexable=True,
+                )
+                return
+            if path == "/sitemap.xml":
+                self._send(
+                    200,
+                    render_sitemap().encode("utf-8"),
+                    "application/xml; charset=utf-8",
+                    static=True,
+                    indexable=True,
+                )
                 return
             if path == "/favicon.ico":
-                self._send(204, b"", "image/x-icon")
+                self._send(204, b"", "image/x-icon", indexable=True)
                 return
             if path in ("/static/logo.png", "/assets/logo.png"):
                 self._send_logo()
@@ -1035,7 +1605,10 @@ def make_handler(db_path: Path):
                 self._send_verify_js()
                 return
             if path == "/":
-                self._send_html(200, render_landing(lang=lang))
+                self._send_html(200, render_landing(lang=lang), indexable=True)
+                return
+            if path in ABOUT_PATHS:
+                self._send_html(200, render_about(lang=lang), indexable=True)
                 return
             if path in ("/verify", "/tekshirish", "/sertifikat"):
                 self._handle_verify(parsed.query)

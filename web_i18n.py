@@ -89,6 +89,112 @@ TEXT: dict[str, dict[str, str]] = {
             "{percent}% natija bilan yakunlaganligi uchun berilgan."
         ),
         "reason_subject": "{subject} fanidan testni {percent}% natija bilan yakunlaganligi uchun berilgan.",
+        # SEO, navigatsiya, rasmiy belgi
+        "seo_description": (
+            "Meros Bilim — Ingliz tili va Dinshunoslik fanlaridan onlayn testlar, "
+            "85% va undan yuqori natijaga rasmiy sertifikat hamda sertifikatlarni tekshirish xizmati."
+        ),
+        "verified_title": "Rasmiy sayt",
+        "nav_home": "Bosh sahifa",
+        "nav_about": "Biz haqimizda",
+        "footer_nav_aria": "Sayt boʻlimlari",
+        # Qo'llab-quvvatlash bloki
+        "support_aria": "Qoʻllab-quvvatlash va aloqa",
+        "support_title": "Qoʻllab-quvvatlash",
+        "support_text": (
+            "Savolingiz yoki taklifingiz bormi? Telegram tugmasini bosing — avval rasmiy bot ochiladi, "
+            "soʻng shu yerda ishlab chiqaruvchi bilan bevosita bogʻlanish havolasi paydo boʻladi."
+        ),
+        "support_btn": "Telegram",
+        "support_hint": (
+            "Tugmani bosing: avval bot ochiladi, soʻng ishlab chiqaruvchi bilan bogʻlanish "
+            "havolasi shu yerda koʻrinadi."
+        ),
+        "dev_label": "Ishlab chiqaruvchi bilan bogʻlanish",
+        # "Biz haqimizda" sahifasi
+        "about_logo_aria": "Meros Bilim haqida maʼlumot",
+        "about_title": "Biz haqimizda — Meros Bilim",
+        "about_meta_description": (
+            "Meros Bilim haqida toʻliq maʼlumot: platforma, testlar, rasmiy sertifikatlar, "
+            "ularni tekshirish tartibi va rasmiy aloqa manzillari."
+        ),
+        "about_eyebrow": "BIZ HAQIMIZDA",
+        "about_h1": "Meros Bilim — <em>bilim sari ishonchli qadam</em>",
+        "about_lead": (
+            "Meros Bilim — oʻzbek tilidagi zamonaviy onlayn taʼlim platformasi. Uning Telegram boti va "
+            "rasmiy tekshiruv sayti orqali foydalanuvchilar bilimlarini sinab koʻradi, xatolar ustida "
+            "ishlaydi va yutuqlarini rasmiy sertifikat bilan tasdiqlaydi."
+        ),
+        "about_facts_aria": "Asosiy koʻrsatkichlar",
+        "about_fact1_title": "2 fan",
+        "about_fact1_text": "Ingliz tili va Dinshunoslik boʻyicha testlar",
+        "about_fact2_title": "20 + 30",
+        "about_fact2_text": "Kunlik testda 20 savol, Random testda 30 savol",
+        "about_fact3_title": "85%+",
+        "about_fact3_text": "Sertifikat uchun minimal natija",
+        "about_fact4_title": "24/7",
+        "about_fact4_text": "Bot va tekshiruv sayti kecha-yu kunduz ishlaydi",
+        "about_who_title": "Biz kimmiz?",
+        "about_who_p1": (
+            "Meros Bilim — bilimni qadrlaydigan va oʻrganishni odatga aylantirishni maqsad qilgan "
+            "jamoa loyihasi. Shiorimiz: «Test • Oʻrgan • Yut»."
+        ),
+        "about_who_p2": (
+            "Platforma oddiy gʻoyaga asoslanadi: har bir test — bu bilimni mustahkamlash, xatolarni aniqlash "
+            "va oʻz natijangizni obyektiv baholash imkonidir. Shu sababli botda test natijasidan tashqari "
+            "har bir xato uchun izoh va kalit soʻzlar ham beriladi."
+        ),
+        "about_what_title": "Nimalarni taklif qilamiz?",
+        "about_offer_1": (
+            "Ingliz tili va Dinshunoslik fanlaridan testlar — har bir javobdan soʻng izoh va "
+            "kalit soʻzlar bilan."
+        ),
+        "about_offer_2": (
+            "📕 Xatolarim — xato qilingan savollarni qayta ishlash; toʻgʻri javob bersangiz, "
+            "savol roʻyxatdan oʻchadi."
+        ),
+        "about_offer_3": (
+            "🎲 Random test — barcha fanlardan 30 ta yangi savol; oldingi urinishlardagi savollar "
+            "takrorlanmaydi."
+        ),
+        "about_offer_4": "📅 Kunlik test — har kuni 20 ta savol; fan yoki random tanlash mumkin.",
+        "about_offer_5": (
+            "📊 Natijalarim — umumiy statistika, fanlar boʻyicha natijalar va olingan sertifikatlar."
+        ),
+        "about_cert_title": "Sertifikat qanday beriladi?",
+        "about_cert_p1": (
+            "Oddiy, random yoki kunlik testni 85% va undan yuqori natija bilan yakunlasangiz, sizga "
+            "Meros Bilimning rasmiy sertifikati beriladi. Xatolar ustida ishlash rejimida sertifikat "
+            "berilmaydi."
+        ),
+        "about_cert_p2": (
+            "Har bir sertifikatda ism-familiya (bosh harflar katta), fan, natija, sana, unikal sertifikat "
+            "raqami (MB-XXXXX-XXXXX) va QR kod boʻladi. Sertifikat rasmiy muhr bilan tasdiqlanadi."
+        ),
+        "about_verify_title": "Sertifikatni istalgan joyda tekshiring",
+        "about_verify_p1": (
+            "Sertifikatdagi QR kodni skanerlang yoki saytda sertifikat raqamini kiriting — haqiqiyligi bir "
+            "necha soniyada tasdiqlanadi. Kimga, qaysi fan va natija uchun, qachon berilgani kabi toʻliq "
+            "maʼlumotlar faqat toʻgʻri kod yoki QR orqali ochiladi."
+        ),
+        "about_security_title": "Xavfsizlik va maxfiylik",
+        "about_security_p1": (
+            "Sayt sertifikat kodlarini jurnalga yozmaydi, maʼlumotlarni faqat rasmiy bazadan oʻqiydi va "
+            "barcha sahifalarni himoyalangan ulanish orqali taqdim etadi. Notoʻgʻri urinishlar koʻp boʻlsa, "
+            "tekshiruv vaqtincha cheklanadi."
+        ),
+        "about_contacts_title": "Rasmiy maʼlumotlar",
+        "about_c_org": "Tashkilot",
+        "about_c_org_v": "Meros Bilim",
+        "about_c_type": "Faoliyat",
+        "about_c_type_v": "Onlayn taʼlim va bilimni baholash",
+        "about_c_bot": "Telegram bot",
+        "about_c_site": "Rasmiy sayt",
+        "about_c_dev": "Ishlab chiqaruvchi",
+        "about_c_lang": "Xizmat tili",
+        "about_c_lang_v": "Oʻzbek, rus, ingliz",
+        "about_cta_verify": "Sertifikatni tekshirish",
+        "about_cta_bot": "Telegram botni ochish",
     },
     "ru": {
         "meta_description": "Официальная служба проверки сертификатов Meros Bilim.",
@@ -174,6 +280,111 @@ TEXT: dict[str, dict[str, str]] = {
             "и религиоведению с результатом {percent}%."
         ),
         "reason_subject": "Выдан за прохождение теста по предмету «{subject}» с результатом {percent}%.",
+        # SEO, навигация, официальный знак
+        "seo_description": (
+            "Meros Bilim — онлайн-тесты по английскому языку и религиоведению, официальные сертификаты "
+            "при результате от 85% и сервис проверки сертификатов."
+        ),
+        "verified_title": "Официальный сайт",
+        "nav_home": "Главная",
+        "nav_about": "О нас",
+        "footer_nav_aria": "Разделы сайта",
+        # Блок поддержки
+        "support_aria": "Поддержка и связь",
+        "support_title": "Поддержка",
+        "support_text": (
+            "Есть вопрос или предложение? Нажмите кнопку Telegram — сначала откроется официальный бот, "
+            "затем здесь появится ссылка для прямой связи с разработчиком."
+        ),
+        "support_btn": "Telegram",
+        "support_hint": (
+            "Нажмите кнопку: сначала откроется бот, затем здесь появится ссылка для связи с разработчиком."
+        ),
+        "dev_label": "Связь с разработчиком",
+        # Страница "О нас"
+        "about_logo_aria": "О Meros Bilim",
+        "about_title": "О нас — Meros Bilim",
+        "about_meta_description": (
+            "Подробная информация о Meros Bilim: платформа, тесты, официальные сертификаты, "
+            "порядок их проверки и официальные контакты."
+        ),
+        "about_eyebrow": "О НАС",
+        "about_h1": "Meros Bilim — <em>надёжный шаг к знаниям</em>",
+        "about_lead": (
+            "Meros Bilim — современная образовательная онлайн-платформа на узбекском языке. Через "
+            "Telegram-бота и официальный сайт проверки пользователи проверяют свои знания, работают "
+            "над ошибками и подтверждают достижения официальным сертификатом."
+        ),
+        "about_facts_aria": "Основные показатели",
+        "about_fact1_title": "2 предмета",
+        "about_fact1_text": "Тесты по английскому языку и религиоведению",
+        "about_fact2_title": "20 + 30",
+        "about_fact2_text": "20 вопросов в ежедневном тесте, 30 — в Random",
+        "about_fact3_title": "85%+",
+        "about_fact3_text": "Минимальный результат для сертификата",
+        "about_fact4_title": "24/7",
+        "about_fact4_text": "Бот и сайт проверки работают круглосуточно",
+        "about_who_title": "Кто мы?",
+        "about_who_p1": (
+            "Meros Bilim — командный проект, который ценит знания и ставит целью сделать обучение "
+            "привычкой. Наш девиз: «Тест • Учись • Побеждай»."
+        ),
+        "about_who_p2": (
+            "Платформа основана на простой идее: каждый тест — это возможность закрепить знания, "
+            "выявить ошибки и объективно оценить свой результат. Поэтому бот показывает не только "
+            "результат, но и пояснение с ключевыми словами к каждому неверному ответу."
+        ),
+        "about_what_title": "Что мы предлагаем?",
+        "about_offer_1": (
+            "Тесты по английскому языку и религиоведению — с пояснением и ключевыми словами "
+            "после каждого ответа."
+        ),
+        "about_offer_2": (
+            "📕 Мои ошибки — повторная работа над неверными вопросами; после правильного ответа "
+            "вопрос исчезает из списка."
+        ),
+        "about_offer_3": (
+            "🎲 Random-тест — 30 новых вопросов из всех предметов; вопросы прошлых попыток "
+            "не повторяются."
+        ),
+        "about_offer_4": "📅 Ежедневный тест — 20 вопросов каждый день; можно выбрать предмет или random.",
+        "about_offer_5": (
+            "📊 Мои результаты — общая статистика, результаты по предметам и полученные сертификаты."
+        ),
+        "about_cert_title": "Как выдаётся сертификат?",
+        "about_cert_p1": (
+            "Если вы завершили обычный, random- или ежедневный тест с результатом 85% и выше, вам "
+            "выдаётся официальный сертификат Meros Bilim. В режиме работы над ошибками сертификат "
+            "не выдаётся."
+        ),
+        "about_cert_p2": (
+            "В каждом сертификате указаны имя и фамилия (с заглавных букв), предмет, результат, дата, "
+            "уникальный номер (MB-XXXXX-XXXXX) и QR-код. Сертификат заверен официальной печатью."
+        ),
+        "about_verify_title": "Проверьте сертификат где угодно",
+        "about_verify_p1": (
+            "Отсканируйте QR-код на сертификате или введите его номер на сайте — подлинность "
+            "подтверждается за несколько секунд. Полные данные (кому, за какой предмет и результат, "
+            "когда выдан) открываются только по правильному коду или QR."
+        ),
+        "about_security_title": "Безопасность и конфиденциальность",
+        "about_security_p1": (
+            "Сайт не записывает коды сертификатов в журналы, читает данные только из официальной базы "
+            "и предоставляет все страницы по защищённому соединению. При большом числе неверных "
+            "попыток проверка временно ограничивается."
+        ),
+        "about_contacts_title": "Официальная информация",
+        "about_c_org": "Организация",
+        "about_c_org_v": "Meros Bilim",
+        "about_c_type": "Деятельность",
+        "about_c_type_v": "Онлайн-обучение и оценка знаний",
+        "about_c_bot": "Telegram-бот",
+        "about_c_site": "Официальный сайт",
+        "about_c_dev": "Разработчик",
+        "about_c_lang": "Языки сервиса",
+        "about_c_lang_v": "Узбекский, русский, английский",
+        "about_cta_verify": "Проверить сертификат",
+        "about_cta_bot": "Открыть Telegram-бота",
     },
     "en": {
         "meta_description": "Official Meros Bilim certificate verification service.",
@@ -259,6 +470,111 @@ TEXT: dict[str, dict[str, str]] = {
             "religious studies with a score of {percent}%."
         ),
         "reason_subject": "Awarded for completing the {subject} test with a score of {percent}%.",
+        # SEO, navigation, official badge
+        "seo_description": (
+            "Meros Bilim — online tests in English and Religious studies, official certificates for "
+            "scores of 85% or higher, and a certificate verification service."
+        ),
+        "verified_title": "Official website",
+        "nav_home": "Home",
+        "nav_about": "About us",
+        "footer_nav_aria": "Site sections",
+        # Support block
+        "support_aria": "Support and contact",
+        "support_title": "Support",
+        "support_text": (
+            "Have a question or suggestion? Press the Telegram button — the official bot opens first, "
+            "then a direct link to the developer appears right here."
+        ),
+        "support_btn": "Telegram",
+        "support_hint": (
+            "Press the button: the bot opens first, then a link to contact the developer appears here."
+        ),
+        "dev_label": "Contact the developer",
+        # About page
+        "about_logo_aria": "About Meros Bilim",
+        "about_title": "About us — Meros Bilim",
+        "about_meta_description": (
+            "Full information about Meros Bilim: the platform, tests, official certificates, "
+            "how to verify them and official contacts."
+        ),
+        "about_eyebrow": "ABOUT US",
+        "about_h1": "Meros Bilim — <em>a reliable step towards knowledge</em>",
+        "about_lead": (
+            "Meros Bilim is a modern online learning platform in the Uzbek language. Through its "
+            "Telegram bot and official verification website, users test their knowledge, learn from "
+            "mistakes and confirm their achievements with an official certificate."
+        ),
+        "about_facts_aria": "Key facts",
+        "about_fact1_title": "2 subjects",
+        "about_fact1_text": "Tests in English and Religious studies",
+        "about_fact2_title": "20 + 30",
+        "about_fact2_text": "20 questions in the daily test, 30 in Random",
+        "about_fact3_title": "85%+",
+        "about_fact3_text": "Minimum score required for a certificate",
+        "about_fact4_title": "24/7",
+        "about_fact4_text": "The bot and verification site are always available",
+        "about_who_title": "Who we are",
+        "about_who_p1": (
+            "Meros Bilim is a team project that values knowledge and aims to make learning a habit. "
+            "Our motto: “Test • Learn • Win”."
+        ),
+        "about_who_p2": (
+            "The platform is built on a simple idea: every test is a chance to strengthen knowledge, "
+            "find mistakes and assess your result objectively. That is why the bot explains every wrong "
+            "answer and highlights key words."
+        ),
+        "about_what_title": "What we offer",
+        "about_offer_1": (
+            "Tests in English and Religious studies — with an explanation and key words after "
+            "every answer."
+        ),
+        "about_offer_2": (
+            "📕 My mistakes — revisit questions you got wrong; answer correctly and the question "
+            "is removed from the list."
+        ),
+        "about_offer_3": (
+            "🎲 Random test — 30 fresh questions from all subjects; questions from earlier attempts "
+            "are never repeated."
+        ),
+        "about_offer_4": "📅 Daily test — 20 questions every day; choose a subject or random.",
+        "about_offer_5": (
+            "📊 My results — overall statistics, results by subject and earned certificates."
+        ),
+        "about_cert_title": "How certificates are awarded",
+        "about_cert_p1": (
+            "If you complete a regular, random or daily test with a score of 85% or higher, you receive "
+            "an official Meros Bilim certificate. No certificate is awarded in mistakes-practice mode."
+        ),
+        "about_cert_p2": (
+            "Every certificate shows the holder’s full name (capitalised), subject, score, date, a "
+            "unique certificate number (MB-XXXXX-XXXXX) and a QR code. The certificate is authenticated "
+            "with an official seal."
+        ),
+        "about_verify_title": "Verify a certificate anywhere",
+        "about_verify_p1": (
+            "Scan the QR code on the certificate or enter its number on this website — authenticity "
+            "is confirmed within seconds. Full details (who, which subject and score, when issued) are "
+            "shown only after a correct code or QR scan."
+        ),
+        "about_security_title": "Security and privacy",
+        "about_security_p1": (
+            "The website does not log certificate codes, reads data only from the official database "
+            "and serves every page over a secure connection. Too many incorrect attempts temporarily "
+            "limit verification."
+        ),
+        "about_contacts_title": "Official information",
+        "about_c_org": "Organisation",
+        "about_c_org_v": "Meros Bilim",
+        "about_c_type": "Activity",
+        "about_c_type_v": "Online learning and knowledge assessment",
+        "about_c_bot": "Telegram bot",
+        "about_c_site": "Official website",
+        "about_c_dev": "Developer",
+        "about_c_lang": "Service languages",
+        "about_c_lang_v": "Uzbek, Russian, English",
+        "about_cta_verify": "Verify a certificate",
+        "about_cta_bot": "Open the Telegram bot",
     },
 }
 
