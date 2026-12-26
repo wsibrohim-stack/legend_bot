@@ -1,41 +1,59 @@
 # -*- coding: utf-8 -*-
-"""Meros Bilim uchun sertifikat rasmini (PNG) generatsiya qiladi."""
+"""Meros Bilim uchun sertifikat rasmini (PNG) generatsiya qiladi.
+
+Sertifikat asosi — `assets/certificate_base.png` (Meros Bilim dizayni).
+Ustiga o'quvchining ismi, sana, imzo, QR kod va sertifikat raqami qo'shiladi.
+"""
 from __future__ import annotations
 
 import io
+import os
 import re
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+import qrcode
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+import config
 
 BASE_DIR = Path(__file__).resolve().parent
-FONT_DIR = BASE_DIR / "assets" / "fonts"
+ASSETS_DIR = BASE_DIR / "assets"
+FONT_DIR = ASSETS_DIR / "fonts"
+TEMPLATE_PATH = ASSETS_DIR / "certificate_base.png"
+SIGNATURE_PATH = ASSETS_DIR / "signature.png"
 
-W, H = 1600, 1130
-S = 2  # supersampling
-
-GOLD = (245, 215, 146, 255)
-GOLD_LIGHT = (255, 241, 201, 255)
-GOLD_DEEP = (201, 152, 66, 255)
-CREAM = (250, 247, 238, 255)
-MUTED = (184, 196, 224, 255)
-DARK = (4, 9, 24, 255)
-
-FONT_SANS = FONT_DIR / "DejaVuSans.ttf"
-FONT_SANS_BOLD = FONT_DIR / "DejaVuSans-Bold.ttf"
+FONT_SCRIPT = FONT_DIR / "GreatVibes-Regular.ttf"
 FONT_SERIF_BOLD = FONT_DIR / "DejaVuSerif-Bold.ttf"
+FONT_SANS_BOLD = FONT_DIR / "DejaVuSans-Bold.ttf"
+
+NAVY = (13, 28, 60)
+GOLD_DEEP = (126, 92, 26)
+CARD_BG = (252, 250, 245)
+CARD_BORDER = (218, 174, 87)
+DEFAULT_BASE_URL = "https://legend-917-bot.onrender.com"
 
 
-def _sc(v: float) -> int:
-    return int(round(v * S))
+def _public_base_url() -> str:
+    base = (
+        os.getenv("PUBLIC_BASE_URL")
+        or getattr(config, "PUBLIC_BASE_URL", "")
+        or os.getenv("RENDER_EXTERNAL_URL")
+        or DEFAULT_BASE_URL
+    )
+    return base.rstrip("/")
 
 
-def _font(path: Path, size: float) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(path), _sc(size))
+def verify_url(cert_no: str) -> str:
+    """Sertifikatni tekshirish sahifasining to'liq havolasi."""
+    return f"{_public_base_url()}/verify?code={quote(cert_no, safe='')}"
 
 
 def _clean_name(name: str, max_len: int = 32) -> str:
-    text = re.sub(r"[^\w\s'‘’ʻʼ.\-]", "", name or "", flags=re.UNICODE)
+    # Turli apostrof belgilarini oddiy ' ga keltiramiz (qo'lyozma shrift ularni chizadi).
+    text = (name or "").replace("‘", "'").replace("’", "'").replace("ʻ", "'").replace("ʼ", "'")
+    text = re.sub(r"[^\w\s'.\-]", "", text, flags=re.UNICODE)
     text = re.sub(r"\s+", " ", text).strip(" .-")
     if not text:
         return "O'quvchi"
@@ -44,208 +62,146 @@ def _clean_name(name: str, max_len: int = 32) -> str:
     return text
 
 
-def _background() -> Image.Image:
-    cw, ch = W * S, H * S
-    # vertikal gradient (kichik o'lchamda hisoblanadi)
-    grad = Image.new("RGB", (1, H), (0, 0, 0))
-    px = grad.load()
-    top = (14, 31, 78)
-    bottom = (4, 9, 24)
-    for y in range(H):
-        t = y / (H - 1)
-        px[0, y] = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
-    bg = grad.resize((cw, ch), Image.Resampling.BICUBIC)
-
-    # markaziy iliq-ko'k yorug'lik (kichik o'lchamda blur qilinadi)
-    sw, sh = W // 4, H // 4
-    glow = Image.new("RGB", (sw, sh), (0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse(
-        [int(sw * 0.14), int(sh * 0.02), int(sw * 0.86), int(sh * 0.82)],
-        fill=(34, 66, 148),
-    )
-    gd.ellipse(
-        [int(sw * 0.33), int(sh * 0.14), int(sw * 0.67), int(sh * 0.56)],
-        fill=(128, 92, 34),
-    )
-    glow = glow.filter(ImageFilter.GaussianBlur(42))
-    glow = glow.resize((cw, ch), Image.Resampling.BICUBIC)
-    # ikki qatlam qo'shish yumshoqroq nur beradi
-    bg = ImageChops.add(bg, glow)
-    return bg.convert("RGBA")
+def _name_uses_latin(name: str) -> bool:
+    return all(ord(ch) < 0x250 for ch in name if ch.isalpha())
 
 
-def _star4(cx: float, cy: float, size: float, inner: float = 0.32) -> list[tuple[float, float]]:
-    import math
-
-    pts: list[tuple[float, float]] = []
-    for i in range(8):
-        ang = math.radians(i * 45 - 90)
-        r = size if i % 2 == 0 else size * inner
-        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
-    return pts
-
-
-def _measure(draw: ImageDraw.ImageDraw, text: str, font, tracking: float) -> float:
-    return sum(draw.textlength(ch, font=font) for ch in text) + tracking * max(0, len(text) - 1)
-
-
-def _tracked_mask(text: str, font, tracking: float, center_x: float, top_y: float) -> Image.Image:
-    mask = Image.new("L", (W * S, H * S), 0)
-    d = ImageDraw.Draw(mask)
-    widths = [d.textlength(ch, font=font) for ch in text]
-    total = sum(widths) + tracking * max(0, len(text) - 1)
-    probe = Image.new("L", (10, 10), 0)
-    pd = ImageDraw.Draw(probe)
-    bb = pd.textbbox((0, 0), text, font=font)
-    x = center_x * S - total / 2
-    y = top_y * S - bb[1]
-    for ch, w in zip(text, widths):
-        d.text((x, y), ch, font=font, fill=255)
-        x += w + tracking
-    return mask
+def _fit_font(
+    path: Path, text: str, max_w: int, max_h: int, start: int, minimum: int, step: int = 2
+) -> tuple[ImageFont.FreeTypeFont, tuple[int, int, int, int]]:
+    """Matn ink bbox'i max_w x max_h ga sig'adigan eng katta shriftni topadi."""
+    size = start
+    while size > minimum:
+        font = ImageFont.truetype(str(path), size)
+        bbox = font.getbbox(text)
+        if (bbox[2] - bbox[0]) <= max_w and (bbox[3] - bbox[1]) <= max_h:
+            return font, bbox
+        size -= step
+    font = ImageFont.truetype(str(path), minimum)
+    return font, font.getbbox(text)
 
 
-def _paste_gradient_text(
-    base: Image.Image,
+def _draw_centered_text(
+    canvas: Image.Image,
     text: str,
-    font,
-    tracking: float,
-    center_x: float,
-    top_y: float,
-    shadow_alpha: int = 150,
-    glow_alpha: int = 0,
+    font: ImageFont.FreeTypeFont,
+    bbox: tuple[int, int, int, int],
+    color: tuple[int, int, int],
+    center: tuple[float, float],
 ) -> None:
-    mask = _tracked_mask(text, font, tracking, center_x, top_y)
-
-    if glow_alpha:
-        g = mask.filter(ImageFilter.GaussianBlur(_sc(12)))
-        glow = Image.new("RGBA", base.size, (0, 0, 0, 0))
-        glow.paste((255, 196, 96, 255), (0, 0), g.point(lambda v: int(v * glow_alpha / 255)))
-        base.alpha_composite(glow)
-
-    if shadow_alpha:
-        sh = Image.new("RGBA", base.size, (0, 0, 0, 0))
-        sh.paste((0, 0, 0, 255), (0, _sc(5)), mask.point(lambda v: int(v * shadow_alpha / 255)))
-        sh = sh.filter(ImageFilter.GaussianBlur(_sc(5)))
-        base.alpha_composite(sh)
-
-    # oltin gradient
-    grad = Image.new("RGB", (1, H * S), (0, 0, 0))
-    gp = grad.load()
-    a = (255, 241, 190)
-    b = (246, 207, 118)
-    c = (199, 146, 62)
-    n = H * S
-    for yy in range(n):
-        t = yy / (n - 1)
-        if t < 0.5:
-            k = t * 2
-            col = tuple(int(a[i] + (b[i] - a[i]) * k) for i in range(3))
-        else:
-            k = (t - 0.5) * 2
-            col = tuple(int(b[i] + (c[i] - b[i]) * k) for i in range(3))
-        gp[0, yy] = col
-    grad = grad.resize((W * S, H * S), Image.Resampling.BILINEAR)
-    layer = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    layer.paste(grad, (0, 0), mask)
-    base.alpha_composite(layer)
+    """Matnning ko'rinadigan ink qismini markazga joylashtiradi."""
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    layer = Image.new("RGBA", (tw + 24, th + 24), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    ld.text((12 - bbox[0], 12 - bbox[1]), text, font=font, fill=color + (255,))
+    x = int(round(center[0] - layer.width / 2))
+    y = int(round(center[1] - layer.height / 2))
+    canvas.alpha_composite(layer, (x, y))
 
 
-def _draw_plain_centered(
-    draw: ImageDraw.ImageDraw,
-    text: str,
-    font,
-    fill: tuple[int, int, int, int],
-    center_x: float,
-    top_y: float,
-    tracking: float = 0.0,
-    shadow: bool = True,
-) -> None:
-    widths = [draw.textlength(ch, font=font) for ch in text]
-    total = sum(widths) + tracking * max(0, len(text) - 1)
-    probe = Image.new("L", (10, 10), 0)
-    bb = draw.textbbox((0, 0), text, font=font)
-    x = center_x * S - total / 2
-    y = top_y * S - bb[1]
-    if shadow:
-        sh_x = x + _sc(1.5)
-        sh_y = y + _sc(3)
-        for ch, w in zip(text, widths):
-            draw.text((sh_x, sh_y), ch, font=font, fill=(0, 0, 0, 120))
-            sh_x += w + tracking
-    for ch, w in zip(text, widths):
-        draw.text((x, y), ch, font=font, fill=fill)
-        x += w + tracking
+@lru_cache(maxsize=1)
+def _signature_layer() -> Image.Image:
+    """Imzo rasmidan oq fonni olib tashlab, tiniq RGBA qatlam qaytaradi."""
+    if not SIGNATURE_PATH.exists():
+        raise FileNotFoundError("Imzo rasmi topilmadi (assets/signature.png).")
+    raw = Image.open(SIGNATURE_PATH).convert("RGB")
+    w, h = raw.size
+    # Pastdagi qora hoshiya va yuqoridagi mayda artefaktlarni kesib tashlaymiz.
+    raw = raw.crop((0, 8, w, min(h, 104)))
+    gray = raw.convert("L")
+
+    def _alpha(p: int) -> int:
+        if p >= 188:
+            return 0
+        return min(255, int((188 - p) * 255 / 150))
+
+    alpha = gray.point(_alpha)
+    bbox = alpha.getbbox()
+    if bbox is None:
+        raise ValueError("Imzo rasmi bo'sh.")
+    pad = 2
+    x0 = max(0, bbox[0] - pad)
+    y0 = max(0, bbox[1] - pad)
+    x1 = min(w, bbox[2] + pad)
+    y1 = min(gray.height, bbox[3] + pad)
+    alpha = alpha.crop((x0, y0, x1, y1))
+    layer = Image.new("RGBA", alpha.size, (10, 22, 48, 0))
+    layer.putalpha(alpha)
+    return layer
 
 
-def _draw_ornament(draw: ImageDraw.ImageDraw, cx: float, cy: float, half_len: float) -> None:
-    y = _sc(cy)
-    gap = _sc(22)
-    left = _sc(cx - half_len)
-    right = _sc(cx + half_len)
-    line_col = (232, 193, 116, 170)
-    draw.line([(left, y), (_sc(cx) - gap, y)], fill=line_col, width=max(1, _sc(1.6)))
-    draw.line([(_sc(cx) + gap, y), (right, y)], fill=line_col, width=max(1, _sc(1.6)))
-    r = _sc(8)
-    draw.polygon(
-        [(_sc(cx), y - r), (_sc(cx) + r, y), (_sc(cx), y + r), (_sc(cx) - r, y)],
-        fill=GOLD,
+def _qr_image(data: str) -> Image.Image:
+    """QR kodni piksel aniq (nearest) module o'lchamida yasaydi."""
+    qr = qrcode.QRCode(
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        border=2,
     )
-    for dx in (-half_len, half_len):
-        rr = _sc(3.5)
-        draw.polygon(
-            [
-                (_sc(cx + dx), y - rr),
-                (_sc(cx + dx) + rr, y),
-                (_sc(cx + dx), y + rr),
-                (_sc(cx + dx) - rr, y),
-            ],
-            fill=(232, 193, 116, 210),
-        )
+    qr.add_data(data)
+    qr.make(fit=True)
+    matrix = qr.get_matrix()
+    n = len(matrix)
+    scale = max(3, 164 // n)
+    size = n * scale
+    img = Image.new("RGB", (size, size), "white")
+    draw = ImageDraw.Draw(img)
+    for r, row in enumerate(matrix):
+        for c, value in enumerate(row):
+            if value:
+                draw.rectangle(
+                    [c * scale, r * scale, (c + 1) * scale - 1, (r + 1) * scale - 1],
+                    fill=(8, 16, 36),
+                )
+    return img
 
 
-def _draw_book_emblem(draw: ImageDraw.ImageDraw, cx: float, top_y: float) -> None:
-    # kichik yulduzcha
-    star_cx, star_cy = _sc(cx), _sc(top_y + 12)
-    r = _sc(13)
-    draw.polygon(_star4(star_cx, star_cy, r, 0.30), fill=GOLD_LIGHT)
-    # ochiq kitob
-    bx = cx
-    by = top_y + 34
-    lw = max(1, _sc(2.6))
-    draw.line(
-        [(_sc(bx), _sc(by + 6)), (_sc(bx), _sc(by + 30))],
-        fill=GOLD,
-        width=lw,
+def _draw_qr_card(canvas: Image.Image, cert_no: str, link: str) -> None:
+    card_x, card_y, card_w, card_h = 52, 746, 222, 234
+
+    shadow = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    sd.rounded_rectangle(
+        [card_x + 3, card_y + 5, card_x + card_w + 3, card_y + card_h + 5],
+        radius=14,
+        fill=(0, 0, 0, 130),
     )
-    # chap varaq
-    draw.line(
-        [
-            (_sc(bx), _sc(by + 6)),
-            (_sc(bx - 20), _sc(by + 2)),
-            (_sc(bx - 42), _sc(by + 10)),
-            (_sc(bx - 42), _sc(by + 32)),
-            (_sc(bx - 20), _sc(by + 26)),
-            (_sc(bx), _sc(by + 30)),
-        ],
-        fill=GOLD,
-        width=lw,
-        joint="curve",
+    shadow = shadow.filter(ImageFilter.GaussianBlur(6))
+    canvas.alpha_composite(shadow)
+
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle(
+        [card_x, card_y, card_x + card_w, card_y + card_h],
+        radius=14,
+        fill=CARD_BG + (255,),
+        outline=CARD_BORDER + (255,),
+        width=3,
     )
-    # o'ng varaq
-    draw.line(
-        [
-            (_sc(bx), _sc(by + 6)),
-            (_sc(bx + 20), _sc(by + 2)),
-            (_sc(bx + 42), _sc(by + 10)),
-            (_sc(bx + 42), _sc(by + 32)),
-            (_sc(bx + 20), _sc(by + 26)),
-            (_sc(bx), _sc(by + 30)),
-        ],
-        fill=GOLD,
-        width=lw,
-        joint="curve",
+
+    q = _qr_image(link).convert("RGBA")
+    qx = card_x + (card_w - q.width) // 2
+    qy = card_y + 11
+    canvas.alpha_composite(q, (qx, qy))
+
+    label_font = ImageFont.truetype(str(FONT_SANS_BOLD), 12)
+    label = "TASDIQLASH"
+    lw = label_font.getlength(label)
+    ly = qy + q.height + 6
+    draw.text(
+        (card_x + (card_w - lw) / 2, ly),
+        label,
+        font=label_font,
+        fill=GOLD_DEEP + (255,),
+    )
+
+    code_font = ImageFont.truetype(str(FONT_SANS_BOLD), 12)
+    while code_font.getlength(cert_no) > card_w - 18 and code_font.size > 8:
+        code_font = ImageFont.truetype(str(FONT_SANS_BOLD), code_font.size - 1)
+    cw = code_font.getlength(cert_no)
+    cy = ly + 17
+    draw.text(
+        (card_x + (card_w - cw) / 2, cy),
+        cert_no,
+        font=code_font,
+        fill=NAVY + (255,),
     )
 
 
@@ -257,262 +213,54 @@ def generate_certificate_png(
     total: int,
     cert_no: str,
     date_str: str,
+    verify_link: str | None = None,
 ) -> bytes:
-    """Sertifikat rasmini PNG baytlari sifatida qaytaradi."""
-    if not all(p.exists() for p in (FONT_SANS, FONT_SANS_BOLD, FONT_SERIF_BOLD)):
+    """Sertifikat rasmini PNG baytlari sifatida qaytaradi.
+
+    `subject`, `percent`, `correct`, `total` — hozirgi dizaynda sertifikat
+    yuzasida emas, veb-tekshiruv sahifasida ko'rsatiladi. Parametrlar API
+    mosligi uchun saqlangan.
+    """
+    if not TEMPLATE_PATH.exists():
+        raise FileNotFoundError("Sertifikat shabloni topilmadi (assets/certificate_base.png).")
+    if not FONT_SCRIPT.exists() or not FONT_SANS_BOLD.exists() or not FONT_SERIF_BOLD.exists():
         raise FileNotFoundError("Sertifikat shriftlari topilmadi (assets/fonts).")
 
     name = _clean_name(name)
-    percent = max(0, min(100, int(percent)))
+    cert_no = (cert_no or "").strip().upper()
+    date_str = (date_str or "").strip() or "—"
+    link = verify_link or verify_url(cert_no)
 
-    canvas = _background()
-    cw, ch = canvas.size  # W*S, H*S
-    cx = W / 2
+    canvas = Image.open(TEMPLATE_PATH).convert("RGBA")
 
-    # ---------- Fon bezaklari ----------
-    deco = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
-    dd = ImageDraw.Draw(deco)
-
-    # nozik doiralar
-    for rr, alpha, width in [(330, 16, 1.5), (430, 12, 1.2)]:
-        box = [_sc(1500 - rr), _sc(90 - rr), _sc(1500 + rr), _sc(90 + rr)]
-        dd.ellipse(box, outline=(127, 168, 255, alpha), width=max(1, _sc(width)))
-        box2 = [_sc(100 - rr), _sc(1040 - rr), _sc(100 + rr), _sc(1040 + rr)]
-        dd.ellipse(box2, outline=(127, 168, 255, alpha), width=max(1, _sc(width)))
-
-    # yulduzchalar
-    for sx, sy, size, alpha in [
-        (180, 170, 11, 95),
-        (1420, 190, 9, 85),
-        (170, 930, 8, 70),
-        (1400, 985, 12, 85),
-        (300, 120, 5, 70),
-        (1310, 110, 6, 75),
-        (120, 560, 6, 55),
-        (1485, 540, 7, 60),
-    ]:
-        dd.polygon(_star4(_sc(sx), _sc(sy), _sc(size), 0.30), fill=(250, 222, 156, alpha))
-        dd.ellipse(
-            [_sc(sx - 1.8), _sc(sy - 1.8), _sc(sx + 1.8), _sc(sy + 1.8)],
-            fill=(255, 246, 214, min(255, alpha + 70)),
-        )
-
-    # tashqi va ichki ramkalar
-    dd.rounded_rectangle(
-        [_sc(48), _sc(48), _sc(W - 48), _sc(H - 48)],
-        radius=_sc(26),
-        outline=(245, 210, 132, 235),
-        width=_sc(3.2),
+    # 1) Ism-familiya — qo'lyozma shriftda, markazda.
+    name_path = FONT_SCRIPT if _name_uses_latin(name) else FONT_SERIF_BOLD
+    name_font, name_bbox = _fit_font(
+        name_path, name, max_w=850, max_h=138, start=124, minimum=40
     )
-    dd.rounded_rectangle(
-        [_sc(63), _sc(63), _sc(W - 63), _sc(H - 63)],
-        radius=_sc(18),
-        outline=(245, 210, 132, 90),
-        width=max(1, _sc(1.3)),
+    _draw_centered_text(canvas, name, name_font, name_bbox, NAVY, (987, 493))
+
+    # 2) Sana — "SANA / DATE" yozuvi ostida.
+    date_font, date_bbox = _fit_font(
+        FONT_SERIF_BOLD, date_str, max_w=250, max_h=34, start=23, minimum=14, step=1
     )
+    _draw_centered_text(canvas, date_str, date_font, date_bbox, NAVY, (713, 948))
 
-    # burchaklardagi rombsimon bezaklar
-    for ox, oy in [(63, 63), (W - 63, 63), (63, H - 63), (W - 63, H - 63)]:
-        dd.polygon(
-            [
-                (_sc(ox), _sc(oy - 10)),
-                (_sc(ox + 7), _sc(oy)),
-                (_sc(ox), _sc(oy + 10)),
-                (_sc(ox - 7), _sc(oy)),
-            ],
-            fill=(255, 232, 170, 245),
-        )
-        dd.polygon(
-            [
-                (_sc(ox), _sc(oy - 4)),
-                (_sc(ox + 3), _sc(oy)),
-                (_sc(ox), _sc(oy + 4)),
-                (_sc(ox - 3), _sc(oy)),
-            ],
-            fill=DARK,
-        )
-
-    # yuqori va pastki markazdagi kichik romb
-    for cy0 in (48, H - 48):
-        dd.polygon(
-            [
-                (_sc(cx), _sc(cy0 - 12)),
-                (_sc(cx + 8), _sc(cy0)),
-                (_sc(cx), _sc(cy0 + 12)),
-                (_sc(cx - 8), _sc(cy0)),
-            ],
-            fill=(250, 222, 156, 240),
-        )
-
-    canvas.alpha_composite(deco)
-    del deco
-
-    # ---------- Matnlar ----------
-    title_font = _font(FONT_SERIF_BOLD, 128)
-    _paste_gradient_text(
-        canvas,
-        "SERTIFIKAT",
-        title_font,
-        tracking=_sc(22),
-        center_x=cx,
-        top_y=242,
-        shadow_alpha=160,
-        glow_alpha=85,
+    # 3) Imzo — "IMZO / SIGNATURE" chizig'ining ustiga.
+    sig = _signature_layer()
+    max_w, max_h = 270, 104
+    ratio = min(max_w / sig.width, max_h / sig.height)
+    sig = sig.resize(
+        (max(1, int(round(sig.width * ratio))), max(1, int(round(sig.height * ratio)))),
+        Image.Resampling.LANCZOS,
     )
+    sx = int(round(1242 - sig.width / 2))
+    sy = 896 - sig.height
+    canvas.alpha_composite(sig, (sx, sy))
 
-    texts = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
-    td = ImageDraw.Draw(texts)
+    # 4) QR kod + sertifikat raqami kartasi (chap pastki qism).
+    _draw_qr_card(canvas, cert_no, link)
 
-    # emblem (kitob + yulduz)
-    _draw_book_emblem(td, cx, 112)
-
-    # MEROS BILIM
-    font_brand = _font(FONT_SANS_BOLD, 24)
-    _draw_plain_centered(
-        td,
-        "MEROS BILIM",
-        font_brand,
-        GOLD_LIGHT,
-        cx,
-        188,
-        tracking=_sc(9),
-        shadow=False,
-    )
-
-    # "Ushbu sertifikat"
-    font_small = _font(FONT_SANS, 25)
-    _draw_plain_centered(
-        td,
-        "Ushbu sertifikat",
-        font_small,
-        MUTED,
-        cx,
-        430,
-        tracking=_sc(1.6),
-        shadow=False,
-    )
-
-    # bezak chizig'i
-    _draw_ornament(td, cx, 392, 250)
-
-    # Ism — sig'guncha shrift kichrayadi
-    name_font = _font(FONT_SANS_BOLD, 88)
-    probe_draw = ImageDraw.Draw(Image.new("L", (10, 10), 0))
-    for size in range(88, 43, -2):
-        candidate = _font(FONT_SANS_BOLD, size)
-        if _measure(probe_draw, name, candidate, 0) <= _sc(1240):
-            name_font = candidate
-            break
-    else:
-        name_font = _font(FONT_SANS_BOLD, 44)
-
-    # Ism soyasi va matni
-    _draw_plain_centered(td, name, name_font, (0, 0, 0, 150), cx, 484 + 3, shadow=False)
-    _draw_plain_centered(td, name, name_font, CREAM, cx, 484, shadow=False)
-
-    # kichik ajratuvchi chiziq
-    line_y = 612
-    td.line(
-        [(_sc(cx - 75), _sc(line_y)), (_sc(cx + 75), _sc(line_y))],
-        fill=(232, 193, 116, 150),
-        width=max(1, _sc(1.5)),
-    )
-    td.polygon(
-        [
-            (_sc(cx), _sc(line_y - 6)),
-            (_sc(cx + 6), _sc(line_y)),
-            (_sc(cx), _sc(line_y + 6)),
-            (_sc(cx - 6), _sc(line_y)),
-        ],
-        fill=GOLD,
-    )
-
-    # Tavsif matni
-    desc1 = f"{subject} fanidan testni {percent}% natija bilan"
-    desc2 = "yakunlaganligi uchun taqdim etiladi."
-    desc_font = _font(FONT_SANS, 29)
-    # uzun fan nomi uchun sig'ish tekshiruvi
-    while _measure(probe_draw, desc1, desc_font, 0) > _sc(1280) and desc_font.size > _sc(20):
-        desc_font = _font(FONT_SANS, desc_font.size / S - 1)
-    _draw_plain_centered(td, desc1, desc_font, CREAM, cx, 664, tracking=_sc(0.4))
-    _draw_plain_centered(td, desc2, desc_font, CREAM, cx, 708, tracking=_sc(0.4))
-
-    # ---------- Pastki qism: sana, muhr, raqam ----------
-    # sana (chap)
-    font_label = _font(FONT_SANS_BOLD, 15)
-    font_value = _font(FONT_SANS_BOLD, 28)
-    _draw_plain_centered(td, "SANA", font_label, GOLD, 245, 902, tracking=_sc(4.2), shadow=False)
-    _draw_plain_centered(td, date_str, font_value, CREAM, 245, 936, tracking=_sc(1.2))
-    td.line(
-        [(_sc(145), _sc(898)), (_sc(345), _sc(898))],
-        fill=(232, 193, 116, 150),
-        width=max(1, _sc(1.4)),
-    )
-
-    # sertifikat raqami (o'ng)
-    _draw_plain_centered(
-        td, "SERTIFIKAT RAQAMI", font_label, GOLD, 1355, 902, tracking=_sc(3.2), shadow=False
-    )
-    num_font = _font(FONT_SANS_BOLD, 26)
-    while _measure(probe_draw, cert_no, num_font, _sc(0.6)) > _sc(290) and num_font.size > _sc(15):
-        num_font = _font(FONT_SANS_BOLD, num_font.size / S - 1)
-    _draw_plain_centered(td, cert_no, num_font, CREAM, 1355, 937, tracking=_sc(0.6))
-    td.line(
-        [(_sc(1205), _sc(898)), (_sc(1505), _sc(898))],
-        fill=(232, 193, 116, 150),
-        width=max(1, _sc(1.4)),
-    )
-
-    # markaziy muhr
-    seal_cx, seal_cy = cx, 924
-    for rr, width, col in [
-        (96, 2.6, (245, 210, 132, 235)),
-        (86, 1.3, (245, 210, 132, 130)),
-        (78, 1.1, (245, 210, 132, 90)),
-    ]:
-        td.ellipse(
-            [
-                _sc(seal_cx - rr),
-                _sc(seal_cy - rr),
-                _sc(seal_cx + rr),
-                _sc(seal_cy + rr),
-            ],
-            outline=col,
-            width=max(1, _sc(width)),
-        )
-    # muhr ichidagi kichik yulduzchalar
-    for ang in (-90, 0, 90, 180):
-        import math
-
-        rad = math.radians(ang)
-        px = seal_cx + 64 * math.cos(rad)
-        py = seal_cy + 64 * math.sin(rad)
-        td.polygon(_star4(_sc(px), _sc(py), _sc(4.2), 0.30), fill=GOLD_LIGHT)
-
-    percent_font = _font(FONT_SERIF_BOLD, 50)
-    _draw_plain_centered(
-        td, f"{percent}%", percent_font, GOLD_LIGHT, seal_cx, seal_cy - 38, shadow=False
-    )
-    font_seal = _font(FONT_SANS_BOLD, 13)
-    _draw_plain_centered(
-        td, "NATIJA", font_seal, GOLD, seal_cx, seal_cy + 30, tracking=_sc(3.4), shadow=False
-    )
-    font_score = _font(FONT_SANS, 14)
-    _draw_plain_centered(
-        td,
-        f"{correct} / {total} to'g'ri javob",
-        font_score,
-        MUTED,
-        seal_cx,
-        1038,
-        tracking=_sc(0.4),
-        shadow=False,
-    )
-
-    canvas.alpha_composite(texts)
-    del texts
-
-    final = canvas.convert("RGB").resize((W, H), Image.Resampling.LANCZOS)
-    buf = io.BytesIO()
-    final.save(buf, format="PNG", optimize=True)
-    return buf.getvalue()
+    out = io.BytesIO()
+    canvas.convert("RGB").save(out, format="PNG", optimize=True)
+    return out.getvalue()

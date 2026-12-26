@@ -19,7 +19,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz va baho chiqadi.
 10. **🎲 Random** — har bosilganda mavjud barcha fanlardan (ingliz va dinshunoslik) **yangi 30 ta savol** istalgan joyidan aralashtirib olinadi; oldingi random testda chiqqan savollar takrorlanmaydi. Har bir savol yonida o'z fanining ikonkasi va nomi ko'rsatiladi. Natija `Random test` sifatida saqlanadi.
 11. **📅 Kunlik test** — fan tanlash ekrani chiqadi (fanlar, `🎲 Random` va `🏠 Bosh menyuga qaytish` tugmalari). Kuniga jami **20 ta savol** ishlash mumkin: qaysi fan yoki random tanlansa ham, shu kundagi javoblar hisoblanib, qolgan savollar soni ko'rsatiladi. Limit tugagach yangi kunlik test boshlanmaydi. Kunlik random ham ikkala fandan savol oladi, lekin asosiy Random'dan farqli — kunlik qolgan limit (ko'pi bilan 20 ta) va oldingi random savollarini takrorlamaydi.
-12. **🎓 Sertifikat:** har qanday oddiy test, random yoki kunlik test **85% va undan yuqori** natija bilan yakunlansa, sertifikat beriladi (kunlik randomda fan nomi `Aralash test` bo'ladi). Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
+12. **🎓 Sertifikat:** har qanday oddiy test, random yoki kunlik test **85% va undan yuqori** natija bilan yakunlansa, sertifikat beriladi (kunlik randomda fan nomi `Aralash test` bo'ladi). Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. Sertifikatda QR kod ham bo'ladi: u `https://legend-917-bot.onrender.com/verify?code=...` manziliga olib boradi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
 13. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
 14. `/help` — qisqacha qo'llanma.
 
@@ -28,8 +28,25 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
 - Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
 - Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
-- Sertifikat rasmi `certificate.py` tomonidan chiziladi (Pillow, `assets/fonts/` shriftlari); rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
+- Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism uchun `Great Vibes` qo'lyozma shrifti, sana, `assets/signature.png` imzosi, pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
+- Sertifikat raqami taxmin qilib bo'lmaydigan tasodifiy kod (`MB-` + 10 belgi, chalkashtiruvchi `I/L/O/U/0/1` belgilarisiz) sifatida yaratiladi. Har bir sertifikatda ism-familiya, fan, natija, sana va kod bazada saqlanadi.
 - Sertifikat dizaynini GPT orqali qatlamma-qatlam o'zgartirish uchun tayyor promptlar: [`SERTIFIKAT_GPT_PROMPT.md`](SERTIFIKAT_GPT_PROMPT.md).
+- Namunaviy sertifikat: [`sample_certificate.png`](sample_certificate.png) (`Aziz Karimov`, `MB-NAMUN-A0001`). Uning QR kodi ishlaydigan tekshiruv sahifasiga olib boradi.
+
+## Sertifikatni tekshirish sayti
+
+Bot bilan bir jarayonda, Render bergan `PORT` da Meros Bilim logotipli tekshiruv sayti ham ishlaydi:
+
+- `https://legend-917-bot.onrender.com/` — bosh sahifa: logotip va sertifikat kodini kiritish maydoni.
+- `https://legend-917-bot.onrender.com/verify?code=MB-NAMUN-A0001` — namunaviy sertifikatni ko'rish (QR ham shu manzilga olib boradi).
+- To'liq ma'lumotlar — egasining ismi, fan, foiz, to'g'ri javoblar soni, nima uchun va qachon berilgani (O'zbekiston vaqti), holati — **faqat to'g'ri sertifikat kodi kiritilganda yoki QR kod skanerlanganda** ochiladi. Boshqa hollarda umumiy "topilmadi" javobi qaytadi.
+- Kod kichik/katta harfda, bo'sh joylar yoki chiziqchalarsiz ham kiritilishi mumkin (`mbnamuna0001` kabi). Kod formati tekshiriladi, bir IP dan ko'p noto'g'ri urinishlar 10 daqiqaga cheklanadi (brute-force himoyasi).
+- Sayt sahifalari HTML-ekranlash (XSS himoyasi), `no-store` keshlash taqiqi, `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` va `X-Robots-Tag: noindex` sarlavhalari bilan chiqariladi; sertifikat kodlari server logiga yozilmaydi.
+- Saytda sinash uchun `MB-NAMUN-A0001` demo yozuvi avtomatik qo'shiladi va u "Namuna" deb belgilanadi (haqiqiy o'quvchi natijasi emas). Sertifikat namunasi ham aynan shu kod bilan `sample_certificate.png` faylida.
+- `/healthz` — bot va sayt ishlayotganini tekshiruvchi oddiy javob (`Meros Bilim boti ishlayapti`).
+- Sayt manzili `PUBLIC_BASE_URL` (yoki Render'ning `RENDER_EXTERNAL_URL`) orqali o'zgartiriladi; standart qiymat — `https://legend-917-bot.onrender.com`.
+
+> ⚠️ **Muhim (Render free plan):** bepul planda disk vaqtinchalik. Har deploy yoki restartda foydalanuvchilar, natijalar, sertifikatlar va tekshiruv bazasi tozalanadi — shuning uchun eski sertifikatlar yangi deploydan keyin saytda topilmasligi mumkin. Doimiy saqlash kerak bo'lsa, Render'ning pullik persistent diskini yoki tashqi ma'lumotlar bazasini ulash kerak.
 
 ## 1-usul: Render'ga joylash (kompyuter o'chiq bo'lsa ham ishlaydi)
 
@@ -57,7 +74,7 @@ Kerak: GitHub akkaunti (kodni repoga qo'yish uchun) va [Render](https://render.c
    - Repodagi `.github/workflows/keepalive.yml` GitHub Actions orqali har 10 daqiqada `https://legend-917-bot.onrender.com/` manzilini ping qiladi (repo'da **Actions** yoqilgan bo'lsin);
    - yoki [UptimeRobot](https://uptimerobot.com) / [cron-job.org](https://cron-job.org) da shu manzilni har 5-10 daqiqada HTTP tekshirib turishga qo'ying;
    - yoki Render'da pullik plan oling.
-6. Eslatma: bepul planda disk vaqtinchalik — har deploy/restartda statistika va "xatolar" tozalanadi. Savollar `tests.json` dan har doim qayta yuklanadi.
+6. Eslatma: bepul planda disk vaqtinchalik — har deploy/restartda statistika, "xatolar" va sertifikatlarni tekshirish bazasi tozalanadi. Savollar `tests.json` dan har doim qayta yuklanadi.
 
 ### Render API orqali avtomatik (API key bilan)
 
@@ -137,24 +154,29 @@ Token va parol kod ichida emas, `.env` faylida saqlanadi (u gitga qo'shilmaydi):
 BOT_TOKEN=<bot_token>
 PASSWORD=<parol>
 SHUFFLE_QUESTIONS=0
+PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 ```
 
 - **Lokalda:** `C:\Users\aibro\legend_bot\.env` faylini tahrirlang.
-- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`.
+- **Render'da:** Dashboard → Environment Variables: `BOT_TOKEN`, `PASSWORD`, `SHUFFLE_QUESTIONS`, `PUBLIC_BASE_URL` (ixtiyoriy).
 - `SHUFFLE_QUESTIONS=1` qilsangiz savollar tartibi aralashadi.
+- `PUBLIC_BASE_URL` — sertifikatdagi QR kod va tekshirish havolasi uchun manzil. Render o'zi `RENDER_EXTERNAL_URL` ni beradi, shuning uchun odatda qo'lda kiritish shart emas.
 - `config.py` avval hosting Environment Variables'ni, keyin `.env` faylini o'qiydi.
 
 > ⚠️ **Xavfsizlik:** `.env` faylini hech kimga bermang va gitga qo'shmang (`.gitignore` da allaqachon chiqarilgan). GitHub repo'ni **private** qiling. Token tarqalgan bo'lsa, @BotFather orqali `/revoke` qilib yangisini oling.
 
 ## Fayllar
 
-- `main.py` — bot logikasi (+ Render uchun health-check server, `PORT` env bo'lsa).
-- `certificate.py` — 85%+ natija uchun sertifikat rasmini (PNG) chizadi.
-- `config.py` — sozlamalarni o'qiydi (Environment Variables + `.env`).
+- `main.py` — bot logikasi (+ Render uchun veb-server, `PORT` env bo'lsa).
+- `certificate.py` — 85%+ natija uchun yangi shablon asosida QR kodli sertifikat rasmini (PNG) chizadi.
+- `web_verify.py` — sertifikat tekshirish sayti (bosh sahifa, `/verify`, logotip, xavfsizlik sarlavhalari, urinishlar chegarasi).
+- `config.py` — sozlamalarni o'qiydi (Environment Variables + `.env`), `PUBLIC_BASE_URL` ni ham.
 - `.env` — token va parol (lokalda; gitga qo'shilmaydi).
 - `tests.json` — fanlar va savollar bazasi.
-- `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`).
-- `assets/avatar.png` — bot avatarı; `assets/fonts/` — sertifikat shriftlari (DejaVu).
+- `requirements.txt` — kerakli kutubxonalar (`python-telegram-bot`, `Pillow`, `qrcode`).
+- `assets/avatar.png` — bot avatarı; `assets/logo_web.png` — saytdagi logotip; `assets/fonts/` — sertifikat shriftlari (`DejaVu` va `Great Vibes`).
+- `assets/certificate_base.png` — tozalangan yangi sertifikat shabloni; `assets/certificate_template_original.png` — asl shablon nusxasi; `assets/signature.png` — imzo rasmi.
+- `sample_certificate.png` — tayyor namunaviy sertifikat (`MB-NAMUN-A0001`).
 - `render.yaml` — Render Blueprint konfiguratsiyasi.
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
 - `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.

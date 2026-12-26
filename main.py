@@ -15,6 +15,7 @@ import logging
 import os
 import random
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -236,7 +237,8 @@ def harf(i: int) -> str:
 # Ma'lumotlar bazasi (data/bot.db)
 # --------------------------------------------------------------------------
 def _now() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    """Bazadagi vaqt — UTC (ko'rsatishda O'zbekiston vaqtiga o'giriladi)."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 @contextmanager
@@ -289,6 +291,8 @@ def init_db() -> None:
                 total       INTEGER NOT NULL,
                 percent     INTEGER NOT NULL,
                 cert_no     TEXT    NOT NULL DEFAULT '',
+                full_name   TEXT    NOT NULL DEFAULT '',
+                is_demo     INTEGER NOT NULL DEFAULT 0,
                 created_at  TEXT    NOT NULL
             );
             CREATE TABLE IF NOT EXISTS daily_usage (
@@ -305,6 +309,51 @@ def init_db() -> None:
         }
         if "full_name" not in columns:
             conn.execute("ALTER TABLE users ADD COLUMN full_name TEXT")
+
+        # Eski bazalarga sertifikat ustunlarini qo'shish
+        cert_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(certificates)").fetchall()
+        }
+        if "full_name" not in cert_columns:
+            conn.execute(
+                "ALTER TABLE certificates ADD COLUMN full_name TEXT NOT NULL DEFAULT ''"
+            )
+        if "is_demo" not in cert_columns:
+            conn.execute(
+                "ALTER TABLE certificates ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0"
+            )
+
+        # Sertifikat raqami takrorlanmasligi uchun (bo'sh qiymatlar hisobga olinmaydi)
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_certificates_cert_no "
+            "ON certificates(cert_no) WHERE cert_no <> ''"
+        )
+
+        # Tekshiruv sayti uchun namunaviy sertifikat (QR/kodni sinab ko'rish uchun).
+        # Bu yozuv bazada `is_demo=1` bilan saqlanadi va saytda "Namuna" deb ko'rsatiladi.
+        if not conn.execute(
+            "SELECT 1 FROM certificates WHERE cert_no = ?", (DEMO_SERTIFIKAT_KODI,)
+        ).fetchone():
+            conn.execute(
+                """
+                INSERT INTO certificates
+                    (user_id, subject_id, correct, total, percent, cert_no,
+                     full_name, is_demo, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    0,
+                    "ingliz",
+                    26,
+                    30,
+                    87,
+                    DEMO_SERTIFIKAT_KODI,
+                    "Aziz Karimov",
+                    1,
+                    DEMO_SERTIFIKAT_SANASI,
+                ),
+            )
 
 
 def is_authorized(user_id: int) -> bool:
@@ -399,21 +448,47 @@ def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None
         )
 
 
+DEMO_SERTIFIKAT_KODI = "MB-NAMUN-A0001"
+DEMO_SERTIFIKAT_SANASI = "2026-12-26 08:00:00"  # UTC (O'zbekistonda 26.12.2026, 13:00)
+SERTIFIKAT_KOD_ALIFBOSI = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # chalkashtiruvchi I/L/O/U/0/1 yo'q
+
+
+def _yangi_sertifikat_kodi() -> str:
+    """Taxmin qilib bo'lmaydigan kod: MB-XXXXX-XXXXX (30^10 ta variant)."""
+
+    def blok() -> str:
+        return "".join(secrets.choice(SERTIFIKAT_KOD_ALIFBOSI) for _ in range(5))
+
+    return f"MB-{blok()}-{blok()}"
+
+
 def save_certificate(
-    user_id: int, subject_id: str, correct: int, total: int, percent: int
+    user_id: int,
+    subject_id: str,
+    correct: int,
+    total: int,
+    percent: int,
+    full_name: str | None = None,
 ) -> str:
-    """Sertifikatni bazaga yozadi va noyob raqamini qaytaradi."""
-    now = datetime.now()
+    """Sertifikatni bazaga yozadi va noyob, taxmin qilib bo'lmaydigan kodini qaytaradi."""
+    ism = (full_name if full_name is not None else get_user_full_name(user_id)) or ""
     with db() as conn:
-        cur = conn.execute(
-            "INSERT INTO certificates (user_id, subject_id, correct, total, percent, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, subject_id, correct, total, percent, _now()),
-        )
-        cid = cur.lastrowid
-        cert_no = f"BT-{now:%Y%m%d}-{cid:04d}"
-        conn.execute("UPDATE certificates SET cert_no = ? WHERE id = ?", (cert_no, cid))
-    return cert_no
+        for _ in range(25):
+            cert_no = _yangi_sertifikat_kodi()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO certificates
+                        (user_id, subject_id, correct, total, percent, cert_no,
+                         full_name, is_demo, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+                    """,
+                    (user_id, subject_id, correct, total, percent, cert_no, ism, _now()),
+                )
+                return cert_no
+            except sqlite3.IntegrityError:
+                continue
+    raise RuntimeError("Noyob sertifikat kodi yaratib bo'lmadi")
 
 
 def certificate_count(user_id: int) -> int:
@@ -533,7 +608,8 @@ YORDAM = (
     "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n"
     "📅 <b>Kunlik test</b> — fan tanlab yoki random, kuniga 20 ta savol\n"
     "🎲 <b>Random</b> — har safar barcha fanlardan yangi 30 ta savol\n\n"
-    "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n\n"
+    "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n"
+    "🌐 <b>Tasdiqlash:</b> sertifikatdagi QR kod yoki kod orqali Meros Bilim saytida tekshiring.\n\n"
     "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
 
@@ -1078,34 +1154,46 @@ async def sertifikat_yuborish(
     mix: bool = False,
 ) -> None:
     """85%+ natija uchun sertifikat rasmini (yoki zaxira matnini) yuboradi."""
-    sana = datetime.now().strftime("%d.%m.%Y")
+    sana = datetime.now(TZ_UZ).strftime("%d.%m.%Y")
     fan = esc(subject_name)
     ism_html = esc(ism)
     fan_ega = "bo'yicha" if mix else "fanidan"
+
+    certificate = None
+    tekshirish_havolasi = f"{config.PUBLIC_BASE_URL}/verify?code={cert_no}"
+    try:
+        import certificate as certificate_mod
+
+        certificate = certificate_mod
+        tekshirish_havolasi = certificate_mod.verify_url(cert_no)
+    except Exception:
+        log.exception("Sertifikat modulini yuklab bo'lmadi")
+
     caption = (
         f"🎓 <b>Tabriklaymiz, {ism_html}!</b>\n\n"
         f"Siz {icon} <b>{fan}</b> {fan_ega} <b>{foiz}%</b> natija bilan "
         "sertifikat qo'lga kiritdingiz!\n\n"
         f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
-        f"📜 Sertifikat raqami: <code>{esc(cert_no)}</code>"
+        f"📜 Sertifikat raqami: <code>{esc(cert_no)}</code>\n"
+        f"🔗 Tekshirish: {esc(config.PUBLIC_BASE_URL)} — kodni kiriting yoki QR kodni skanerlang."
     )
 
     png: bytes | None = None
-    try:
-        import certificate
-
-        png = await asyncio.to_thread(
-            certificate.generate_certificate_png,
-            ism,
-            subject_name,
-            foiz,
-            correct,
-            total,
-            cert_no,
-            sana,
-        )
-    except Exception:
-        log.exception("Sertifikat rasmini yaratib bo'lmadi")
+    if certificate is not None:
+        try:
+            png = await asyncio.to_thread(
+                certificate.generate_certificate_png,
+                ism,
+                subject_name,
+                foiz,
+                correct,
+                total,
+                cert_no,
+                sana,
+                verify_link=tekshirish_havolasi,
+            )
+        except Exception:
+            log.exception("Sertifikat rasmini yaratib bo'lmadi")
 
     if png:
         try:
@@ -1126,7 +1214,8 @@ async def sertifikat_yuborish(
         "yakunlaganligi uchun taqdim etiladi.\n\n"
         f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
         f"📅 Sana: <b>{sana}</b>\n"
-        f"📜 Raqam: <code>{esc(cert_no)}</code>"
+        f"📜 Raqam: <code>{esc(cert_no)}</code>\n"
+        f"🔗 Tekshirish: {esc(tekshirish_havolasi)}"
     )
     try:
         await query.message.reply_text(matn, parse_mode=ParseMode.HTML)
@@ -1188,9 +1277,14 @@ async def yakunlash(query, session: Session) -> None:
             ]
     else:
         save_result(uid, result_sid, correct, total)
+        ism = get_user_full_name(uid) or getattr(
+            query.from_user, "full_name", None
+        ) or getattr(query.from_user, "first_name", None) or "O'quvchi"
         sertifikat_bor = total > 0 and foiz >= SERTIFIKAT_CHEGARASI
         if sertifikat_bor:
-            cert_no = save_certificate(uid, result_sid, correct, total, foiz)
+            cert_no = save_certificate(
+                uid, result_sid, correct, total, foiz, full_name=ism
+            )
 
         is_mixed = result_sid == "random"
         subject = SUBJECTS.get(result_sid)
@@ -1267,9 +1361,6 @@ async def yakunlash(query, session: Session) -> None:
     await edit_or_send(query, "\n".join(qatorlar), InlineKeyboardMarkup(tugmalar))
 
     if sertifikat_bor:
-        ism = get_user_full_name(uid) or getattr(
-            query.from_user, "full_name", None
-        ) or getattr(query.from_user, "first_name", None) or "O'quvchi"
         await sertifikat_yuborish(
             query, cert_subject, icon, correct, total, foiz, cert_no, ism, mix=cert_mix
         )
@@ -1540,41 +1631,25 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 # Render / hosting uchun health-check server
 # --------------------------------------------------------------------------
 def start_health_server() -> None:
-    """Hosting PORT muhit o'zgaruvchisini bersa, kichik HTTP server ochadi.
+    """Hosting PORT muhit o'zgaruvchisini bersa, veb-sayt va health-check ochadi.
 
     Render Web Service talab qiladi: ilova 0.0.0.0:$PORT da tinglashi kerak.
+    Shu portda sertifikat tekshirish sayti ham ishlaydi.
     Lokal kompyuterda PORT bo'lmasa, server ochilmaydi.
     """
     port = os.getenv("PORT")
     if not port:
         return
 
-    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
-    class HealthHandler(BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.end_headers()
-            self.wfile.write("Meros Bilim boti ishlayapti".encode("utf-8"))
-
-        def do_HEAD(self):  # noqa: N802
-            self.send_response(200)
-            self.end_headers()
-
-        def log_message(self, fmt, *args):
-            pass
-
     try:
-        server = ThreadingHTTPServer(("0.0.0.0", int(port)), HealthHandler)
+        import web_verify
+
+        web_verify.start_server(int(port), DB_PATH)
     except Exception as e:  # pragma: no cover
-        log.warning("Health server ishga tushmadi (PORT=%s): %s", port, e)
+        log.warning("Veb server ishga tushmadi (PORT=%s): %s", port, e)
         return
 
-    threading.Thread(
-        target=server.serve_forever, name="health-server", daemon=True
-    ).start()
-    log.info("Health server %s-portda ishlayapti", port)
+    log.info("Veb server (sertifikat tekshirish) %s-portda ishlayapti", port)
 
 
 # --------------------------------------------------------------------------

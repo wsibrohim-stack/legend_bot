@@ -50,3 +50,11 @@ SHUFFLE_QUESTIONS = os.getenv("SHUFFLE_QUESTIONS", "0").strip().lower() in (
     "yes",
     "ha",
 )
+
+# Sertifikat QR kodi va tekshiruv sahifasi uchun tashqi manzil.
+# Render o'zi RENDER_EXTERNAL_URL ni beradi; lokalda PUBLIC_BASE_URL ni qo'yish mumkin.
+PUBLIC_BASE_URL = (
+    os.getenv("PUBLIC_BASE_URL", "").strip()
+    or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    or "https://legend-917-bot.onrender.com"
+).rstrip("/")
