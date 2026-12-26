@@ -20,7 +20,7 @@ import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterator
 
@@ -291,6 +291,12 @@ def init_db() -> None:
                 cert_no     TEXT    NOT NULL DEFAULT '',
                 created_at  TEXT    NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS daily_usage (
+                user_id INTEGER NOT NULL,
+                day     TEXT    NOT NULL,
+                used    INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, day)
+            );
             """
         )
         # Eski bazalarga full_name ustunini qo'shish
@@ -419,6 +425,44 @@ def certificate_count(user_id: int) -> int:
 
 
 SERTIFIKAT_CHEGARASI = 85
+DAILY_LIMIT = 20
+TZ_UZ = timezone(timedelta(hours=5))
+
+
+def _today_uz() -> str:
+    """O'zbekiston vaqti bo'yicha bugungi sana (kunlik limit shu sana bo'yicha)."""
+    return datetime.now(TZ_UZ).strftime("%Y-%m-%d")
+
+
+def daily_used(user_id: int) -> int:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT used FROM daily_usage WHERE user_id = ? AND day = ?",
+            (user_id, _today_uz()),
+        ).fetchone()
+    return int(row["used"]) if row else 0
+
+
+def add_daily_usage(user_id: int, count: int = 1) -> int:
+    day = _today_uz()
+    with db() as conn:
+        conn.execute(
+            """
+            INSERT INTO daily_usage (user_id, day, used)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id, day) DO UPDATE SET used = daily_usage.used + excluded.used
+            """,
+            (user_id, day, count),
+        )
+        row = conn.execute(
+            "SELECT used FROM daily_usage WHERE user_id = ? AND day = ?",
+            (user_id, day),
+        ).fetchone()
+    return int(row["used"]) if row else count
+
+
+def daily_remaining(user_id: int) -> int:
+    return max(0, DAILY_LIMIT - daily_used(user_id))
 
 
 # --------------------------------------------------------------------------
@@ -427,12 +471,23 @@ SERTIFIKAT_CHEGARASI = 85
 @dataclass
 class Session:
     subject_id: str
-    mode: str  # "test" yoki "xato"
+    mode: str  # "test", "xato", "random" yoki "daily"
     order: list[str]
+    # Aralash (random) rejimlarda har bir savolning o'z fan ID si
+    subject_ids: list[str] | None = None
     idx: int = 0
     correct: int = 0
     wrong: int = 0
     answered: bool = False
+
+    def sid_at(self, index: int) -> str:
+        if self.subject_ids is not None and 0 <= index < len(self.subject_ids):
+            return self.subject_ids[index]
+        return self.subject_id
+
+    @property
+    def mixed(self) -> bool:
+        return self.subject_id == "random"
 
 
 SESSIONS: dict[int, Session] = {}
@@ -475,7 +530,9 @@ YORDAM = (
     "6️⃣ Xato bo'lsa — izoh va kalit so'zlarni o'qing\n\n"
     "<b>Bo'limlar</b>\n"
     "📊 <b>Natijalarim</b> — statistika va o'rtacha natija\n"
-    "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n\n"
+    "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n"
+    "📅 <b>Kunlik test</b> — fan tanlab yoki random, kuniga 20 ta savol\n"
+    "🎲 <b>Random</b> — barcha fanlardan aralashtirilgan to'liq test\n\n"
     "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n\n"
     "<i>Savollar bazasi: <code>tests.json</code></i>"
 )
@@ -503,7 +560,9 @@ def menyu_matni(ism: str | None = None) -> str:
             "Hozircha testlar qo'shilmagan. <code>tests.json</code> fayliga savollar qo'shing."
         )
     else:
-        qatorlar.append("📚 <b>Fan tanlang</b> va testni boshlang.")
+        qatorlar.append(
+            "📚 <b>Fan tanlang</b>, <b>📅 Kunlik test</b> yoki <b>🎲 Random</b> ni bosing."
+        )
     return "\n".join(qatorlar)
 
 
@@ -526,8 +585,46 @@ def menyu_klaviaturasi() -> InlineKeyboardMarkup:
             InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
         ]
     )
+    rows.append(
+        [
+            InlineKeyboardButton("📅 Kunlik test", callback_data="daily"),
+            InlineKeyboardButton("🎲 Random", callback_data="random"),
+        ]
+    )
     rows.append([InlineKeyboardButton("🚪 Chiqish", callback_data="logout")])
     return InlineKeyboardMarkup(rows)
+
+
+def daily_menu_matni_va_klaviaturasi(uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    used = daily_used(uid)
+    qolgan = max(0, DAILY_LIMIT - used)
+    qatorlar = [
+        "📅 <b>Kunlik test</b>",
+        "",
+        "Fan tanlang yoki <b>🎲 Random</b> ni bosing — savollar fanlarning istalgan joyidan aralashtirib olinadi.",
+        "",
+        f"📊 Kunlik limit: <b>{DAILY_LIMIT}</b> ta savol",
+        f"✅ Ishlatilgan: <b>{used}</b> ta",
+        f"⏳ Qolgan: <b>{qolgan}</b> ta",
+    ]
+    if qolgan == 0:
+        qatorlar.extend(["", "⛔ <b>Bugungi limit tugadi.</b> Ertaga qayta urinib ko'ring."])
+
+    rows: list[list[InlineKeyboardButton]] = []
+    subjects = list(SUBJECTS.values())
+    for i in range(0, len(subjects), 2):
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    f"{fan_ikonasi(s)} {qisqa(s.nomi, 24)}",
+                    callback_data=f"dstart:{s.id}",
+                )
+                for s in subjects[i:i + 2]
+            ]
+        )
+    rows.append([InlineKeyboardButton("🎲 Random", callback_data="dstart:random")])
+    rows.append([InlineKeyboardButton("🏠 Bosh menyuga qaytish", callback_data="menu")])
+    return "\n".join(qatorlar), InlineKeyboardMarkup(rows)
 
 
 def savol_matni(
@@ -541,6 +638,10 @@ def savol_matni(
     ]
     if session.mode == "xato":
         qatorlar.append("🔁 <i>Xatolar ustida ishlash</i>")
+    elif session.mode == "random":
+        qatorlar.append("🎲 <i>Random test</i>")
+    elif session.mode == "daily":
+        qatorlar.append("📅 <i>Kunlik test</i>")
     qatorlar.extend(["", f"<b>{esc(q.savol)}</b>", ""])
 
     if tanlangan is None:
@@ -706,9 +807,12 @@ def natijalar_matni(uid: int) -> str:
     if fanlar:
         qatorlar.extend(["", "📚 <b>Fanlar bo'yicha</b>"])
     for r in fanlar:
-        subject = SUBJECTS.get(r["subject_id"])
-        icon = fan_ikonasi(subject) if subject else "📚"
-        nomi = subject.nomi if subject else r["subject_id"]
+        if r["subject_id"] == "random":
+            icon, nomi = "🎲", "Random test"
+        else:
+            subject = SUBJECTS.get(r["subject_id"])
+            icon = fan_ikonasi(subject) if subject else "📚"
+            nomi = subject.nomi if subject else r["subject_id"]
         foiz = foiz_hisobla(r["c"], r["t"])
         qatorlar.append("")
         qatorlar.append(f"{icon} <b>{esc(nomi)}</b> — <b>{foiz}%</b>")
@@ -865,10 +969,8 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     session = SESSIONS.get(uid)
-    subject = SUBJECTS.get(sid)
     if (
         session is None
-        or subject is None
         or session.subject_id != sid
         or session.idx != idx
         or session.answered
@@ -878,9 +980,21 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    q = QUESTIONS.get((sid, session.order[idx]))
-    if q is None or not (0 <= opt < len(q.variantlar)):
+    cur_sid = session.sid_at(idx)
+    subject = SUBJECTS.get(cur_sid)
+    q = QUESTIONS.get((cur_sid, session.order[idx]))
+    if subject is None or q is None or not (0 <= opt < len(q.variantlar)):
         await query.answer("Bu savol eskirgan.", show_alert=True)
+        return
+
+    if session.mode == "daily" and daily_used(uid) >= DAILY_LIMIT:
+        await query.answer(
+            f"Bugungi kunlik limit ({DAILY_LIMIT} ta) tugadi. Ertaga davom eting.",
+            show_alert=True,
+        )
+        SESSIONS.pop(uid, None)
+        matn, kb = daily_menu_matni_va_klaviaturasi(uid)
+        await edit_or_send(query, matn, kb)
         return
 
     await query.answer()
@@ -889,13 +1003,16 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if opt == q.togri:
         session.correct += 1
         if session.mode == "xato":
-            remove_mistake(uid, sid, q.id)
+            remove_mistake(uid, cur_sid, q.id)
     else:
         session.wrong += 1
-        add_mistake(uid, sid, q.id)
+        add_mistake(uid, cur_sid, q.id)
+
+    if session.mode == "daily":
+        add_daily_usage(uid)
 
     matn = savol_matni(subject, session, q, opt) + natija_matni(q, opt)
-    await edit_or_send(query, matn, keyingi_klaviaturasi(sid, session))
+    await edit_or_send(query, matn, keyingi_klaviaturasi(session.subject_id, session))
 
 
 async def on_next(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -912,10 +1029,8 @@ async def on_next(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     session = SESSIONS.get(uid)
-    subject = SUBJECTS.get(sid)
     if (
         session is None
-        or subject is None
         or session.subject_id != sid
         or session.idx != idx
         or not session.answered
@@ -929,36 +1044,47 @@ async def on_next(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await query.answer()
 
     if session.idx + 1 >= len(session.order):
-        await yakunlash(query, session, subject)
+        await yakunlash(query, session)
         return
 
     session.idx += 1
     session.answered = False
-    q = QUESTIONS[(sid, session.order[session.idx])]
+    cur_sid = session.sid_at(session.idx)
+    subject = SUBJECTS.get(cur_sid)
+    q = QUESTIONS.get((cur_sid, session.order[session.idx]))
+    if subject is None or q is None:
+        log.warning("Savol topilmadi: %s / %s", cur_sid, session.order[session.idx])
+        SESSIONS.pop(uid, None)
+        await edit_or_send(
+            query, menyu_matni(foydalanuvchi_ismi(query.from_user)), menyu_klaviaturasi()
+        )
+        return
     await edit_or_send(
         query,
         savol_matni(subject, session, q),
-        savol_klaviaturasi(sid, session, q),
+        savol_klaviaturasi(session.subject_id, session, q),
     )
 
 
 async def sertifikat_yuborish(
     query,
-    subject: Subject,
+    subject_name: str,
+    icon: str,
     correct: int,
     total: int,
     foiz: int,
     cert_no: str,
     ism: str,
+    mix: bool = False,
 ) -> None:
     """85%+ natija uchun sertifikat rasmini (yoki zaxira matnini) yuboradi."""
     sana = datetime.now().strftime("%d.%m.%Y")
-    emoji = fan_ikonasi(subject)
-    fan = esc(subject.nomi)
+    fan = esc(subject_name)
     ism_html = esc(ism)
+    fan_ega = "bo'yicha" if mix else "fanidan"
     caption = (
         f"🎓 <b>Tabriklaymiz, {ism_html}!</b>\n\n"
-        f"Siz {emoji} <b>{fan}</b> fanidan <b>{foiz}%</b> natija bilan "
+        f"Siz {icon} <b>{fan}</b> {fan_ega} <b>{foiz}%</b> natija bilan "
         "sertifikat qo'lga kiritdingiz!\n\n"
         f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
         f"📜 Sertifikat raqami: <code>{esc(cert_no)}</code>"
@@ -971,7 +1097,7 @@ async def sertifikat_yuborish(
         png = await asyncio.to_thread(
             certificate.generate_certificate_png,
             ism,
-            subject.nomi,
+            subject_name,
             foiz,
             correct,
             total,
@@ -996,7 +1122,7 @@ async def sertifikat_yuborish(
     matn = (
         "🎓 <b>SERTIFIKAT</b>\n\n"
         f"<b>{ism_html}</b>\n\n"
-        f"{emoji} <b>{fan}</b> fanidan testni <b>{foiz}%</b> natija bilan "
+        f"{icon} <b>{fan}</b> {fan_ega} testni <b>{foiz}%</b> natija bilan "
         "yakunlaganligi uchun taqdim etiladi.\n\n"
         f"✅ To'g'ri javoblar: <b>{correct}/{total}</b>\n"
         f"📅 Sana: <b>{sana}</b>\n"
@@ -1008,9 +1134,10 @@ async def sertifikat_yuborish(
         log.exception("Sertifikat xabarini yuborib bo'lmadi")
 
 
-async def yakunlash(query, session: Session, subject: Subject) -> None:
+async def yakunlash(query, session: Session) -> None:
     uid = query.from_user.id
-    sid = subject.id
+    mode = session.mode
+    result_sid = session.subject_id
     total = len(session.order)
     correct = session.correct
     foiz = foiz_hisobla(correct, total)
@@ -1018,48 +1145,19 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
 
     sertifikat_bor = False
     cert_no = ""
-    if session.mode == "test":
-        save_result(uid, sid, correct, total)
-        sertifikat_bor = foiz >= SERTIFIKAT_CHEGARASI
-        if sertifikat_bor:
-            cert_no = save_certificate(uid, sid, correct, total, foiz)
-        qatorlar = [
-            "🏁 <b>Test yakunlandi!</b>",
-            "",
-            f"{fan_ikonasi(subject)} <b>{esc(subject.nomi)}</b>",
-            f"<code>{progress_bar(foiz)}</code>  <b>{foiz}%</b>",
-            "",
-            f"✅ To'g'ri: <b>{correct}</b>",
-            f"❌ Xato: <b>{total - correct}</b>",
-            f"📝 Jami: <b>{total}</b>",
-            "",
-            f"💬 <i>{baho(foiz)}</i>",
-            "",
-        ]
-        if sertifikat_bor:
-            qatorlar.extend(
-                [
-                    "🎓 <b>Sertifikat qo'lga kiritildi!</b>",
-                    "Sertifikat rasmi pastda yuborildi. 👇",
-                ]
-            )
-        else:
-            qatorlar.append(
-                f"🎓 Sertifikat uchun <b>{SERTIFIKAT_CHEGARASI}%</b> va undan yuqori natija kerak."
-            )
-        tugmalar = [
-            [InlineKeyboardButton("🔁 Yana ishlash", callback_data=f"subj:{sid}")],
-            [
-                InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
-                InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
-            ],
-        ]
-    else:
+    cert_subject = ""
+    cert_mix = False
+
+    if mode == "xato":
+        sid = session.subject_id
+        subject = SUBJECTS.get(sid)
+        icon = fan_ikonasi(subject) if subject else "📚"
+        nomi = subject.nomi if subject else sid
         qolgan = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
         qatorlar = [
             "🔁 <b>Xatolar ustida ishlash yakunlandi!</b>",
             "",
-            f"{fan_ikonasi(subject)} <b>{esc(subject.nomi)}</b>",
+            f"{icon} <b>{esc(nomi)}</b>",
             f"<code>{progress_bar(foiz)}</code>  <b>{foiz}%</b>",
             "",
             f"✅ To'g'ri: <b>{correct}</b>",
@@ -1088,6 +1186,83 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
             tugmalar = [
                 [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
             ]
+    else:
+        save_result(uid, result_sid, correct, total)
+        sertifikat_bor = total > 0 and foiz >= SERTIFIKAT_CHEGARASI
+        if sertifikat_bor:
+            cert_no = save_certificate(uid, result_sid, correct, total, foiz)
+
+        is_mixed = result_sid == "random"
+        subject = SUBJECTS.get(result_sid)
+        if mode == "random":
+            title = "🎲 <b>Random test yakunlandi!</b>"
+            icon = "🎲"
+            nomi = "Random test"
+        elif mode == "daily":
+            title = "📅 <b>Kunlik test yakunlandi!</b>"
+            if is_mixed:
+                icon, nomi = "🎲", "Kunlik test · Random"
+            else:
+                icon = fan_ikonasi(subject) if subject else "📚"
+                nomi = subject.nomi if subject else result_sid
+        else:
+            title = "🏁 <b>Test yakunlandi!</b>"
+            icon = fan_ikonasi(subject) if subject else "📚"
+            nomi = subject.nomi if subject else result_sid
+
+        if is_mixed:
+            cert_subject, cert_mix = "Aralash test", True
+        else:
+            cert_subject, cert_mix = nomi, False
+
+        qatorlar = [
+            title,
+            "",
+            f"{icon} <b>{esc(nomi)}</b>",
+            f"<code>{progress_bar(foiz)}</code>  <b>{foiz}%</b>",
+            "",
+            f"✅ To'g'ri: <b>{correct}</b>",
+            f"❌ Xato: <b>{total - correct}</b>",
+            f"📝 Jami: <b>{total}</b>",
+        ]
+        if mode == "daily":
+            used = min(daily_used(uid), DAILY_LIMIT)
+            qatorlar.append(f"📊 Bugungi limit: <b>{used}/{DAILY_LIMIT}</b>")
+        qatorlar.extend(["", f"💬 <i>{baho(foiz)}</i>", ""])
+
+        if sertifikat_bor:
+            qatorlar.extend(
+                [
+                    "🎓 <b>Sertifikat qo'lga kiritildi!</b>",
+                    "Sertifikat rasmi pastda yuborildi. 👇",
+                ]
+            )
+        else:
+            qatorlar.append(
+                f"🎓 Sertifikat uchun <b>{SERTIFIKAT_CHEGARASI}%</b> va undan yuqori natija kerak."
+            )
+
+        if mode == "random":
+            tugmalar = [
+                [InlineKeyboardButton("🔁 Yana random", callback_data="random")],
+                [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
+            ]
+        elif mode == "daily":
+            tugmalar = [
+                [InlineKeyboardButton("📅 Yana kunlik test", callback_data="daily")],
+                [
+                    InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
+                    InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
+                ],
+            ]
+        else:
+            tugmalar = [
+                [InlineKeyboardButton("🔁 Yana ishlash", callback_data=f"subj:{result_sid}")],
+                [
+                    InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
+                    InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
+                ],
+            ]
 
     await edit_or_send(query, "\n".join(qatorlar), InlineKeyboardMarkup(tugmalar))
 
@@ -1095,7 +1270,9 @@ async def yakunlash(query, session: Session, subject: Subject) -> None:
         ism = get_user_full_name(uid) or getattr(
             query.from_user, "full_name", None
         ) or getattr(query.from_user, "first_name", None) or "O'quvchi"
-        await sertifikat_yuborish(query, subject, correct, total, foiz, cert_no, ism)
+        await sertifikat_yuborish(
+            query, cert_subject, icon, correct, total, foiz, cert_no, ism, mix=cert_mix
+        )
 
 
 async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1155,6 +1332,132 @@ async def on_mistake_subject(update: Update, context: ContextTypes.DEFAULT_TYPE)
         query,
         savol_matni(subject, session, q),
         savol_klaviaturasi(sid, session, q),
+    )
+
+
+def _aralash_savollar(limit: int | None = None) -> tuple[list[str], list[str]]:
+    """Barcha fanlardan savollarni aralashtirib, (fan_idlar, savol_idlar) qaytaradi.
+
+    Random tanlov fanlarning istalgan joyidan bo'ladi. Agar limit bir nechta
+    fanni qamrab olishga yetarli bo'lsa (masalan, kunlik randomda 20 ta),
+    har bir fandan kamida bitta savol tushishi kafolatlanadi.
+    """
+    by_subject: dict[str, list[str]] = {
+        s.id: [q.id for q in s.savollar] for s in SUBJECTS.values() if s.savollar
+    }
+    for ids in by_subject.values():
+        random.shuffle(ids)
+
+    if limit is None:
+        pool = [(sid, qid) for sid, ids in by_subject.items() for qid in ids]
+        random.shuffle(pool)
+    else:
+        limit = max(0, limit)
+        pool: list[tuple[str, str]] = []
+        for sid, ids in by_subject.items():
+            if len(pool) >= limit:
+                break
+            pool.append((sid, ids.pop()))
+        rest = [(sid, qid) for sid, ids in by_subject.items() for qid in ids]
+        random.shuffle(rest)
+        pool.extend(rest[: max(0, limit - len(pool))])
+        random.shuffle(pool)
+    return [sid for sid, _ in pool], [qid for _, qid in pool]
+
+
+async def on_random(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """🎲 Random: barcha fanlardan barcha savollar aralashtirib beriladi."""
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    sids, order = _aralash_savollar()
+    if not order:
+        await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
+        return
+
+    session = Session(
+        subject_id="random", mode="random", order=order, subject_ids=sids
+    )
+    SESSIONS[uid] = session
+    await query.answer("🎲 Random test boshlandi!")
+
+    first_sid = session.sid_at(0)
+    first_subject = SUBJECTS[first_sid]
+    q = QUESTIONS[(first_sid, session.order[0])]
+    await edit_or_send(
+        query,
+        savol_matni(first_subject, session, q),
+        savol_klaviaturasi(session.subject_id, session, q),
+    )
+
+
+async def on_daily_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """📅 Kunlik test: fan tanlash ekrani (Random va Bosh menyu bilan)."""
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    SESSIONS.pop(uid, None)
+    await query.answer()
+    matn, kb = daily_menu_matni_va_klaviaturasi(uid)
+    await edit_or_send(query, matn, kb)
+
+
+async def on_daily_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Kunlik testni boshlash: tanlangan fan yoki random, limit — 20 ta savol."""
+    query = update.callback_query
+    if not await ensure_authorized(query):
+        return
+
+    uid = query.from_user.id
+    target = query.data.split(":", 1)[1]
+    qolgan = daily_remaining(uid)
+
+    if qolgan <= 0:
+        await query.answer(
+            f"Bugungi kunlik limit ({DAILY_LIMIT} ta) tugadi. Ertaga qayta urinib ko'ring.",
+            show_alert=True,
+        )
+        matn, kb = daily_menu_matni_va_klaviaturasi(uid)
+        await edit_or_send(query, matn, kb)
+        return
+
+    if target == "random":
+        sids, order = _aralash_savollar(qolgan)
+        if not order:
+            await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
+            return
+        session = Session(
+            subject_id="random", mode="daily", order=order, subject_ids=sids
+        )
+    else:
+        subject = SUBJECTS.get(target)
+        if subject is None:
+            await query.answer("Bu fan topilmadi.", show_alert=True)
+            matn, kb = daily_menu_matni_va_klaviaturasi(uid)
+            await edit_or_send(query, matn, kb)
+            return
+        ids = [q.id for q in subject.savollar]
+        random.shuffle(ids)
+        ids = ids[:qolgan]
+        if not ids:
+            await query.answer("Bu fanda savollar yo'q.", show_alert=True)
+            return
+        session = Session(subject_id=target, mode="daily", order=ids)
+
+    SESSIONS[uid] = session
+    await query.answer("📅 Kunlik test boshlandi!")
+
+    first_sid = session.sid_at(0)
+    first_subject = SUBJECTS[first_sid]
+    q = QUESTIONS[(first_sid, session.order[0])]
+    await edit_or_send(
+        query,
+        savol_matni(first_subject, session, q),
+        savol_klaviaturasi(session.subject_id, session, q),
     )
 
 
@@ -1288,6 +1591,9 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(on_next, pattern=r"^next:"))
     app.add_handler(CallbackQueryHandler(on_subject, pattern=r"^subj:"))
     app.add_handler(CallbackQueryHandler(on_mistake_subject, pattern=r"^mist:"))
+    app.add_handler(CallbackQueryHandler(on_random, pattern=r"^random$"))
+    app.add_handler(CallbackQueryHandler(on_daily_menu, pattern=r"^daily$"))
+    app.add_handler(CallbackQueryHandler(on_daily_start, pattern=r"^dstart:"))
     app.add_handler(
         CallbackQueryHandler(
             on_menu_buttons, pattern=r"^(menu|results|mistakes|logout)$"

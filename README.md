@@ -6,7 +6,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
 2. Parol: Render'dagi `PASSWORD` (yoki `.env` dagi `PASSWORD`) (katta-kichik harf farqlanadi).
-3. Parol to'g'ri bo'lsa, **ism va familyani to'liq kiritish majburiy** (kamida 2 so'z, masalan: `Aziz Karimov`). Kiritilgach bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `🚪 Chiqish`.
+3. Parol to'g'ri bo'lsa, **ism va familyani to'liq kiritish majburiy** (kamida 2 so'z, masalan: `Aziz Karimov`). Kiritilgach bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `📅 Kunlik test`, `🎲 Random`, `🚪 Chiqish`.
 4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi.
 5. Javob **to'g'ri** bo'lsa: variant `✅` bilan belgilanadi, `✅ To'g'ri javob!` va "Keyingi savol" tugmasi chiqadi.
 6. Javob **xato** bo'lsa:
@@ -17,9 +17,11 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 7. `📕 Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
 8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika va olingan sertifikatlar soni.
 9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz va baho chiqadi.
-10. **🎓 Sertifikat:** testni **85% va undan yuqori** natija bilan yakunlasangiz, sertifikat beriladi. Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
-11. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
-12. `/help` — qisqacha qo'llanma.
+10. **🎲 Random** — mavjud barcha fanlarning savollari (ingliz va dinshunoslik) istalgan joyidan aralashtirib olinadi; har bir savol yonida o'z fanining ikonkasi va nomi ko'rsatiladi. Natija `Random test` sifatida saqlanadi.
+11. **📅 Kunlik test** — fan tanlash ekrani chiqadi (fanlar, `🎲 Random` va `🏠 Bosh menyuga qaytish` tugmalari). Kuniga jami **20 ta savol** ishlash mumkin: qaysi fan yoki random tanlansa ham, shu kundagi javoblar hisoblanib, qolgan savollar soni ko'rsatiladi. Limit tugagach yangi kunlik test boshlanmaydi. Kunlik random ham ikkala fandan savol oladi.
+12. **🎓 Sertifikat:** har qanday oddiy test, random yoki kunlik test **85% va undan yuqori** natija bilan yakunlansa, sertifikat beriladi (kunlik randomda fan nomi `Aralash test` bo'ladi). Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
+13. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
+14. `/help` — qisqacha qo'llanma.
 
 ### Dizayn va profil
 
@@ -156,4 +158,4 @@ SHUFFLE_QUESTIONS=0
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
 - `.github/workflows/keepalive.yml` - Render free xizmatni uyg'oq tutish uchun GitHub Actions pingi.
 - `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
-- `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar va sertifikatlar (SQLite, lokalda yaratiladi).
+- `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar, sertifikatlar va kunlik limit (`daily_usage`; O'zbekiston sanasi bo'yicha, SQLite'da saqlanadi).
