@@ -330,11 +330,13 @@ def init_db() -> None:
             "ON certificates(cert_no) WHERE cert_no <> ''"
         )
 
-        # Tekshiruv sayti uchun namunaviy sertifikat (QR/kodni sinab ko'rish uchun).
-        # Bu yozuv bazada `is_demo=1` bilan saqlanadi va saytda "Namuna" deb ko'rsatiladi.
-        if not conn.execute(
-            "SELECT 1 FROM certificates WHERE cert_no = ?", (DEMO_SERTIFIKAT_KODI,)
-        ).fetchone():
+        # Tekshiruv sayti uchun namunaviy sertifikatlar (QR/kodni sinab ko'rish uchun).
+        # Bu yozuvlar bazada `is_demo=1` bilan saqlanadi va saytda "Namuna" deb ko'rsatiladi.
+        for namuna in NAMUNA_SERTIFIKATLAR:
+            if conn.execute(
+                "SELECT 1 FROM certificates WHERE cert_no = ?", (namuna["cert_no"],)
+            ).fetchone():
+                continue
             conn.execute(
                 """
                 INSERT INTO certificates
@@ -344,14 +346,14 @@ def init_db() -> None:
                 """,
                 (
                     0,
-                    "ingliz",
-                    26,
-                    30,
-                    87,
-                    DEMO_SERTIFIKAT_KODI,
-                    "Aziz Karimov",
+                    namuna["subject_id"],
+                    namuna["correct"],
+                    namuna["total"],
+                    namuna["percent"],
+                    namuna["cert_no"],
+                    namuna["full_name"],
                     1,
-                    DEMO_SERTIFIKAT_SANASI,
+                    namuna["created_at"],
                 ),
             )
 
@@ -450,6 +452,28 @@ def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None
 
 DEMO_SERTIFIKAT_KODI = "MB-NAMUN-A0001"
 DEMO_SERTIFIKAT_SANASI = "2026-12-26 08:00:00"  # UTC (O'zbekistonda 26.12.2026, 13:00)
+IBROHIM_SERTIFIKAT_KODI = "MB-SWVWD-S7M83"
+# Saytda "Namuna" deb belgilanadigan shaxsiy/namunaviy sertifikatlar.
+NAMUNA_SERTIFIKATLAR = (
+    {
+        "cert_no": DEMO_SERTIFIKAT_KODI,
+        "full_name": "Aziz Karimov",
+        "subject_id": "ingliz",
+        "correct": 26,
+        "total": 30,
+        "percent": 87,
+        "created_at": DEMO_SERTIFIKAT_SANASI,
+    },
+    {
+        "cert_no": IBROHIM_SERTIFIKAT_KODI,
+        "full_name": "Abdug'aniyev Ibrohim",
+        "subject_id": "random",
+        "correct": 17,
+        "total": 20,
+        "percent": 85,
+        "created_at": DEMO_SERTIFIKAT_SANASI,
+    },
+)
 SERTIFIKAT_KOD_ALIFBOSI = "ABCDEFGHJKMNPQRSTVWXYZ23456789"  # chalkashtiruvchi I/L/O/U/0/1 yo'q
 
 
