@@ -1,0 +1,141 @@
+(function () {
+  "use strict";
+
+  var PREFIX = "MB";
+  var BODY_LEN = 10;
+  var MESSAGES = {
+    uz: function (n) { return n + " ta harf kerak"; },
+    ru: function (n) { return "Не хватает символов: " + n; },
+    en: function (n) { return n + (n === 1 ? " character needed" : " characters needed"); }
+  };
+  var LANG = (document.documentElement.lang || "uz").toLowerCase();
+  var missingMessage = MESSAGES[LANG] || MESSAGES.uz;
+
+  var input = document.getElementById("code");
+  if (!input) return;
+
+  var form = input.form;
+  var errorEl = document.getElementById("code-error");
+  var hintEl = document.getElementById("code-hint");
+  if (!form || !errorEl) return;
+
+  // Faqat harf va raqamlarni qoldiradi, hammasini katta harfga o'giradi.
+  function onlyCode(value) {
+    return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+
+  // MB-XXXXX-XXXXX ko'rinishiga keltiradi.
+  function groupBody(body) {
+    body = body.slice(0, BODY_LEN);
+    if (!body) return "MB-";
+    var out = "MB-" + body.slice(0, 5);
+    if (body.length > BODY_LEN - 5) {
+      out += "-" + body.slice(5);
+    }
+    return out;
+  }
+
+  function formatValue(value, deleting) {
+    var raw = onlyCode(value);
+    if (!raw) return "";
+    if (raw === "M") return "M";
+
+    var body;
+    if (raw.slice(0, 2) === PREFIX) {
+      body = raw.slice(2);
+    } else {
+      body = raw;
+    }
+
+    if (!body) {
+      // "MB" deb yozilganda yoki "MB-" dan backspace bosilganda.
+      if (deleting && String(value).indexOf("-") === -1) return "";
+      return "MB-";
+    }
+    return groupBody(body);
+  }
+
+  function bodyLength() {
+    var raw = onlyCode(input.value);
+    if (!raw || raw === "M") return 0;
+    if (raw.slice(0, 2) === PREFIX) return raw.length - 2;
+    return raw.length;
+  }
+
+  function missingCount() {
+    var len = bodyLength();
+    if (len > BODY_LEN) len = BODY_LEN;
+    return BODY_LEN - len;
+  }
+
+  function setCaretToEnd() {
+    try {
+      var end = input.value.length;
+      input.setSelectionRange(end, end);
+    } catch (e) {
+      // Ba'zi eski brauzerlarda selection API bo'lmasligi mumkin.
+    }
+  }
+
+  function showError(missing) {
+    errorEl.textContent = missingMessage(missing);
+    errorEl.hidden = false;
+    input.classList.add("input-error");
+    input.setAttribute("aria-invalid", "true");
+    form.classList.add("has-error");
+    if (hintEl) hintEl.hidden = true;
+  }
+
+  function hideError() {
+    errorEl.hidden = true;
+    errorEl.textContent = "";
+    input.classList.remove("input-error");
+    input.removeAttribute("aria-invalid");
+    form.classList.remove("has-error");
+    if (hintEl) hintEl.hidden = false;
+  }
+
+  function refreshError() {
+    if (!form.classList.contains("has-error")) return;
+    var missing = missingCount();
+    if (missing > 0) {
+      showError(missing);
+    } else {
+      hideError();
+    }
+  }
+
+  input.addEventListener("input", function (event) {
+    var deleting = !!(event && event.inputType && event.inputType.indexOf("delete") === 0);
+    var next = formatValue(input.value, deleting);
+    if (input.value !== next) {
+      input.value = next;
+    }
+    setCaretToEnd();
+    refreshError();
+  });
+
+  form.addEventListener("submit", function (event) {
+    if (onlyCode(input.value) === "M") {
+      input.value = "MB-";
+    } else {
+      input.value = formatValue(input.value, false);
+    }
+
+    var missing = missingCount();
+    if (missing > 0) {
+      event.preventDefault();
+      showError(missing);
+      input.focus();
+      setCaretToEnd();
+      return;
+    }
+
+    hideError();
+  });
+
+  // Serverdan qizil (xato) holatda kelgan bo'lsa, xabarni darhol ko'rsatamiz.
+  if (form.classList.contains("has-error")) {
+    refreshError();
+  }
+})();

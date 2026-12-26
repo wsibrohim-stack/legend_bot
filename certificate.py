@@ -6,6 +6,7 @@ Ustiga o'quvchining ismi, sana, imzo, QR kod va sertifikat raqami qo'shiladi.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import re
@@ -25,8 +26,19 @@ TEMPLATE_PATH = ASSETS_DIR / "certificate_base.png"
 SIGNATURE_PATH = ASSETS_DIR / "signature.png"
 
 FONT_SCRIPT = FONT_DIR / "GreatVibes-Regular.ttf"
+FONT_HAND = FONT_DIR / "Caveat-Variable.ttf"
 FONT_SERIF_BOLD = FONT_DIR / "DejaVuSerif-Bold.ttf"
 FONT_SANS_BOLD = FONT_DIR / "DejaVuSans-Bold.ttf"
+
+# Sana — "SANA / DATE" yozuvi ostida, qo'lyozma ko'rinishida. Har bir sertifikat
+# raqami uchun joylashuv biroz o'ngga yoki chapga suriladi, lekin chiziq va
+# bezaklar ichida qoladi.
+DATE_CENTER = (713.0, 948.0)
+DATE_DX_RANGE = (-24.0, 24.0)
+DATE_DY_RANGE = (-2.5, 2.5)
+DATE_ANGLE_RANGE = (-3.0, 3.0)
+DATE_SIZE_RANGE = (44, 48)
+DATE_WEIGHT_RANGE = (560, 660)
 
 NAVY = (13, 28, 60)
 GOLD_DEEP = (126, 92, 26)
@@ -88,15 +100,74 @@ def _draw_centered_text(
     bbox: tuple[int, int, int, int],
     color: tuple[int, int, int],
     center: tuple[float, float],
+    *,
+    angle: float = 0.0,
+    alpha: int = 255,
 ) -> None:
-    """Matnning ko'rinadigan ink qismini markazga joylashtiradi."""
+    """Matnning ko'rinadigan ink qismini markazga joylashtiradi.
+
+    `angle` — gradusda (musbat qiymat soat miliga teskari). Kichik burchak
+    qo'lyozma satrini tabiiy ko'rsatadi.
+    """
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     layer = Image.new("RGBA", (tw + 24, th + 24), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
-    ld.text((12 - bbox[0], 12 - bbox[1]), text, font=font, fill=color + (255,))
+    ld.text((12 - bbox[0], 12 - bbox[1]), text, font=font, fill=color + (alpha,))
+    if angle:
+        layer = layer.rotate(
+            angle, resample=Image.Resampling.BICUBIC, expand=True
+        )
     x = int(round(center[0] - layer.width / 2))
     y = int(round(center[1] - layer.height / 2))
     canvas.alpha_composite(layer, (x, y))
+
+
+def _hand_font(size: int, weight: float) -> ImageFont.FreeTypeFont:
+    """Caveat qo'lyozma shriftini kerakli qalinlikda qaytaradi."""
+    font = ImageFont.truetype(str(FONT_HAND), int(size))
+    try:
+        font.set_variation_by_axes([float(weight)])
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    return font
+
+
+def _fit_hand_font(
+    text: str, max_w: int, max_h: int, size: int, weight: float, minimum: int = 28
+) -> tuple[ImageFont.FreeTypeFont, tuple[int, int, int, int]]:
+    size = max(int(size), minimum)
+    while True:
+        font = _hand_font(size, weight)
+        bbox = font.getbbox(text)
+        fits = (bbox[2] - bbox[0]) <= max_w and (bbox[3] - bbox[1]) <= max_h
+        if fits or size <= minimum:
+            return font, bbox
+        size -= 1
+
+
+def _date_placement(cert_no: str) -> dict[str, float]:
+    """Sertifikat raqamiga qarab sananing qo'lyozma joyini aniqlaydi.
+
+    Bir xil sertifikat har doim bir xil ko'rinadi, turli sertifikatlarda esa
+    sana biroz o'ngga yoki chapga suriladi, qiyshiqligi va qalinligi o'zgaradi.
+    """
+    key = (cert_no or "").strip().upper().encode("utf-8")
+    digest = hashlib.sha256(key).digest()
+
+    def unit(index: int) -> float:
+        chunk = digest[index * 4 : index * 4 + 4]
+        return int.from_bytes(chunk, "big") / 0xFFFFFFFF
+
+    def between(index: int, bounds: tuple[float, float]) -> float:
+        return bounds[0] + unit(index) * (bounds[1] - bounds[0])
+
+    return {
+        "dx": round(between(0, DATE_DX_RANGE), 2),
+        "dy": round(between(1, DATE_DY_RANGE), 2),
+        "angle": round(between(2, DATE_ANGLE_RANGE), 2),
+        "size": int(round(between(3, DATE_SIZE_RANGE))),
+        "weight": int(round(between(4, DATE_WEIGHT_RANGE))),
+    }
 
 
 @lru_cache(maxsize=1)
@@ -223,7 +294,8 @@ def generate_certificate_png(
     """
     if not TEMPLATE_PATH.exists():
         raise FileNotFoundError("Sertifikat shabloni topilmadi (assets/certificate_base.png).")
-    if not FONT_SCRIPT.exists() or not FONT_SANS_BOLD.exists() or not FONT_SERIF_BOLD.exists():
+    needed_fonts = (FONT_SCRIPT, FONT_HAND, FONT_SANS_BOLD, FONT_SERIF_BOLD)
+    if not all(path.exists() for path in needed_fonts):
         raise FileNotFoundError("Sertifikat shriftlari topilmadi (assets/fonts).")
 
     name = _clean_name(name)
@@ -240,11 +312,30 @@ def generate_certificate_png(
     )
     _draw_centered_text(canvas, name, name_font, name_bbox, NAVY, (987, 493))
 
-    # 2) Sana — "SANA / DATE" yozuvi ostida.
-    date_font, date_bbox = _fit_font(
-        FONT_SERIF_BOLD, date_str, max_w=250, max_h=34, start=23, minimum=14, step=1
+    # 2) Sana — "SANA / DATE" yozuvi ostida, qo'lyozma shriftda.
+    #    Har bir sertifikatda joy, burchak va qalinlik biroz farq qiladi.
+    placement = _date_placement(cert_no)
+    date_font, date_bbox = _fit_hand_font(
+        date_str,
+        max_w=232,
+        max_h=42,
+        size=int(placement["size"]),
+        weight=placement["weight"],
     )
-    _draw_centered_text(canvas, date_str, date_font, date_bbox, NAVY, (713, 948))
+    date_center = (
+        DATE_CENTER[0] + placement["dx"],
+        DATE_CENTER[1] + placement["dy"],
+    )
+    _draw_centered_text(
+        canvas,
+        date_str,
+        date_font,
+        date_bbox,
+        NAVY,
+        date_center,
+        angle=placement["angle"],
+        alpha=246,
+    )
 
     # 3) Imzo — "IMZO / SIGNATURE" chizig'ining ustiga.
     sig = _signature_layer()

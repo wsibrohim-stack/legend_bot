@@ -16,9 +16,19 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import config
+from web_i18n import (
+    DEFAULT_LANG,
+    LANG_LABELS,
+    LANG_NAMES,
+    LANGS,
+    MONTHS,
+    missing_text,
+    normalize_lang,
+    text as tr,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -27,26 +37,15 @@ FALLBACK_LOGO_PATH = ASSETS_DIR / "avatar.png"
 
 TZ_UZ = timezone(timedelta(hours=5))
 DEMO_CODE = "MB-NAMUN-A0001"
+VERIFY_JS_PATH = ASSETS_DIR / "verify.js"
+VERIFY_JS_URL = "/static/verify.js?v=2"  # JS o'zgarganda versiyani oshiring (brauzer keshi uchun)
 CODE_RE = re.compile(r"^[A-Z0-9]{2,10}(?:-[A-Z0-9]{2,12}){1,4}$")
-UZ_MONTHS = (
-    "yanvar",
-    "fevral",
-    "mart",
-    "aprel",
-    "may",
-    "iyun",
-    "iyul",
-    "avgust",
-    "sentabr",
-    "oktabr",
-    "noyabr",
-    "dekabr",
-)
+MB_BODY_LEN = 10
 
-SUBJECT_NAMES = {
-    "ingliz": "Ingliz tili",
-    "dinshunoslik": "Dinshunoslik",
-    "random": "Aralash test",
+SUBJECT_KEYS = {
+    "ingliz": "subject_ingliz",
+    "dinshunoslik": "subject_dinshunoslik",
+    "random": "subject_random",
 }
 SUBJECT_ICONS = {
     "ingliz": "🇬🇧",
@@ -58,14 +57,30 @@ SUBJECT_ICONS = {
 # --------------------------------------------------------------------------
 # Kodni tekshirish va bazadan o'qish
 # --------------------------------------------------------------------------
+def code_alnum(raw: str) -> str:
+    """Koddagi barcha harf va raqamlarni katta harflarda qaytaradi."""
+    return re.sub(r"[^A-Z0-9]", "", (raw or "").upper())
+
+
+def format_mb_body(body: str) -> str:
+    """10 belgili kod qismini MB-XXXXX-XXXXX ko'rinishiga keltiradi."""
+    body = (body or "")[:MB_BODY_LEN]
+    if not body:
+        return "MB-"
+    out = f"MB-{body[:5]}"
+    if len(body) > 5:
+        out += f"-{body[5:]}"
+    return out
+
+
 def normalize_code(raw: str) -> str:
     """Kodni bir xil ko'rinishga keltiradi: bo'sh joysiz, katta harflarda."""
     text = (raw or "").strip().upper()
+    alnum = code_alnum(text)
+    if alnum.startswith("MB") and len(alnum) == 2 + MB_BODY_LEN:
+        return format_mb_body(alnum[2:])
     text = re.sub(r"\s+", "", text)
     text = text.replace("–", "-").replace("—", "-").replace("_", "-")
-    # Foydalanuvchi chiziqchalarsiz yozsa: MBXXXXXXXXXX -> MB-XXXXX-XXXXX
-    if re.fullmatch(r"MB[A-Z0-9]{10}", text):
-        text = f"MB-{text[2:7]}-{text[7:12]}"
     return text
 
 
@@ -106,26 +121,25 @@ def lookup_certificate(code: str, db_path: Path) -> dict | None:
     return dict(row) if row else None
 
 
-def subject_name(subject_id: str) -> str:
-    return SUBJECT_NAMES.get(subject_id, subject_id or "Noma'lum")
+def subject_name(subject_id: str, lang: str = DEFAULT_LANG) -> str:
+    key = SUBJECT_KEYS.get(subject_id)
+    return tr(lang, key) if key else tr(lang, "unknown_subject")
 
 
-def reason_text(record: dict) -> str:
+def reason_text(record: dict, lang: str = DEFAULT_LANG) -> str:
+    lang = normalize_lang(lang)
     percent = int(record.get("percent") or 0)
     subject_id = str(record.get("subject_id") or "")
     if subject_id == "random":
-        return (
-            "Ingliz tili va dinshunoslik fanlari bo'yicha aralash testni "
-            f"{percent}% natija bilan yakunlaganligi uchun berilgan."
-        )
-    return (
-        f"{subject_name(subject_id)} fanidan testni {percent}% natija bilan "
-        "yakunlaganligi uchun berilgan."
+        return tr(lang, "reason_random").format(percent=percent)
+    return tr(lang, "reason_subject").format(
+        subject=subject_name(subject_id, lang), percent=percent
     )
 
 
-def issued_parts(created_at: str) -> tuple[str, str]:
+def issued_parts(created_at: str, lang: str = DEFAULT_LANG) -> tuple[str, str]:
     """UTC vaqtdagi yozuvni O'zbekiston vaqtiga o'giradi."""
+    lang = normalize_lang(lang)
     raw = str(created_at or "").strip()
     try:
         dt = datetime.strptime(raw[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
@@ -133,7 +147,13 @@ def issued_parts(created_at: str) -> tuple[str, str]:
         return ("—", "")
     local = dt.astimezone(TZ_UZ)
     date_numeric = local.strftime("%d.%m.%Y")
-    date_text = f"{local.day}-{UZ_MONTHS[local.month - 1]} {local.year}, {local:%H:%M}"
+    month = MONTHS[lang][local.month - 1]
+    if lang == "ru":
+        date_text = f"{local.day} {month} {local.year} г., {local:%H:%M}"
+    elif lang == "en":
+        date_text = f"{month} {local.day}, {local.year}, {local:%H:%M}"
+    else:
+        date_text = f"{local.day}-{month} {local.year}, {local:%H:%M}"
     return (date_numeric, date_text)
 
 
@@ -144,30 +164,76 @@ def _e(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _form_html(code: str = "") -> str:
+def _home_href(lang: str) -> str:
+    lang = normalize_lang(lang)
+    return "/" if lang == DEFAULT_LANG else f"/?lang={lang}"
+
+
+def _lang_href(lang: str, code: str = "") -> str:
+    code = (code or "").strip()
+    if code:
+        return "/verify?" + urlencode({"code": code, "lang": normalize_lang(lang)})
+    return "/?" + urlencode({"lang": normalize_lang(lang)})
+
+
+def _lang_switch(lang: str, code: str = "") -> str:
+    lang = normalize_lang(lang)
+    items = []
+    for item_lang in LANGS:
+        active = item_lang == lang
+        cls = ' class="active"' if active else ""
+        aria = ' aria-current="true"' if active else ""
+        title = LANG_NAMES[item_lang]
+        items.append(
+            f'<a href="{_e(_lang_href(item_lang, code))}" hreflang="{item_lang}" '
+            f'lang="{item_lang}" title="{_e(title)}"{cls}{aria}>'
+            f"{LANG_LABELS[item_lang]}</a>"
+        )
+    aria_label = _e(tr(lang, "lang_aria"))
+    return f'<nav class="lang-switch" aria-label="{aria_label}">{"".join(items)}</nav>'
+
+
+def _form_html(
+    code: str = "",
+    *,
+    lang: str = DEFAULT_LANG,
+    field_error: str = "",
+    input_error: bool = False,
+) -> str:
+    lang = normalize_lang(lang)
+    has_error = bool(field_error or input_error)
+    form_class = "verify-form has-error" if has_error else "verify-form"
+    input_class = ' class="input-error"' if has_error else ""
+    aria_invalid = ' aria-invalid="true"' if has_error else ""
+    described_by = "code-hint code-error" if has_error else "code-hint"
+    error_attr = "" if has_error else " hidden"
     return f"""
-    <form class="verify-form" action="/verify" method="get" autocomplete="off">
-      <label for="code">Sertifikat kodi</label>
+    <form class="{form_class}" action="/verify" method="get" autocomplete="off" novalidate>
+      <input type="hidden" name="lang" value="{lang}">
+      <label for="code">{_e(tr(lang, "code_label"))}</label>
       <div class="form-row">
         <input id="code" name="code" type="text" value="{_e(code)}" placeholder="MB-XXXXX-XXXXX"
-               maxlength="40" autocapitalize="characters" spellcheck="false"
-               autocomplete="off" inputmode="text" required aria-describedby="code-hint">
-        <button type="submit">Tekshirish <span aria-hidden="true">→</span></button>
+               maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false"
+               autocomplete="off" inputmode="text" required{input_class}{aria_invalid}
+               aria-describedby="{described_by}">
+        <button type="submit">{_e(tr(lang, "submit"))} <span aria-hidden="true">→</span></button>
       </div>
-      <p class="hint" id="code-hint">Kod sertifikatning chap pastki qismida, QR kod ostida ko'rsatilgan.</p>
+      <p class="field-error" id="code-error" role="alert"{error_attr}>{_e(field_error)}</p>
+      <p class="hint" id="code-hint"{' hidden' if has_error else ''}>{_e(tr(lang, "hint"))}</p>
     </form>
     """
 
 
-def _page(title: str, body: str) -> str:
+def _page(title: str, body: str, *, lang: str = DEFAULT_LANG, code: str = "") -> str:
+    lang = normalize_lang(lang)
     return f"""<!doctype html>
-<html lang="uz">
+<html lang="{lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05132d">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="description" content="Meros Bilim sertifikatlarini rasmiy tekshirish xizmati.">
+  <meta name="description" content="{_e(tr(lang, "meta_description"))}">
   <title>{_e(title)}</title>
   <link rel="icon" type="image/png" href="/static/logo.png">
   <style>{CSS}</style>
@@ -175,26 +241,35 @@ def _page(title: str, body: str) -> str:
 <body>
   <div class="backdrop" aria-hidden="true"></div>
   <main class="wrap">
+    <div class="topbar">{_lang_switch(lang, code)}</div>
     <header class="brand">
-      <a class="brand-logo" href="/" aria-label="Meros Bilim bosh sahifasi">
-        <img src="/static/logo.png" width="116" height="116" alt="Meros Bilim logotipi">
+      <a class="brand-logo" href="{_e(_home_href(lang))}" aria-label="{_e(tr(lang, "home_aria"))}">
+        <img src="/static/logo.png" width="116" height="116" alt="{_e(tr(lang, "logo_alt"))}">
       </a>
       <div class="brand-text">
         <span class="brand-name">MEROS BILIM</span>
-        <span class="brand-tag">TEST &nbsp;•&nbsp; O'RGAN &nbsp;•&nbsp; YUT</span>
+        <span class="brand-tag">{_e(tr(lang, "brand_tag"))}</span>
       </div>
     </header>
     {body}
     <footer class="foot">
-      <p>Meros Bilim &middot; Rasmiy sertifikat tekshirish xizmati</p>
+      <p>{_e(tr(lang, "footer_service"))}</p>
       <p class="foot-muted">Telegram: <a href="https://t.me/legend_917_bot" rel="noopener noreferrer">@legend_917_bot</a></p>
     </footer>
   </main>
+  <script src="{VERIFY_JS_URL}" defer></script>
 </body>
 </html>"""
 
 
-def render_landing(error: str | None = None, code: str = "") -> str:
+def render_landing(
+    error: str | None = None,
+    code: str = "",
+    *,
+    field_error: str | None = None,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    lang = normalize_lang(lang)
     alert = (
         f'<div class="alert alert-error" role="alert"><span aria-hidden="true">!</span>{_e(error)}</div>'
         if error
@@ -202,131 +277,125 @@ def render_landing(error: str | None = None, code: str = "") -> str:
     )
     body = f"""
     <section class="card hero">
-      <div class="eyebrow"><span class="dot" aria-hidden="true"></span> RASMIY TEKSHIRUV</div>
-      <h1>Sertifikatni <em>tasdiqlang</em></h1>
-      <p class="lead">Meros Bilim tomonidan berilgan sertifikatning haqiqiyligini tekshiring.
-      Sertifikatdagi kodni kiriting yoki QR kodni skanerlang.</p>
+      <div class="eyebrow"><span class="dot" aria-hidden="true"></span> {_e(tr(lang, "eyebrow"))}</div>
+      <h1>{tr(lang, "h1")}</h1>
+      <p class="lead">{_e(tr(lang, "lead"))}</p>
       {alert}
-      {_form_html(code)}
+      {_form_html(code, lang=lang, field_error=field_error or "", input_error=bool(field_error))}
       <div class="security-note">
         <span class="note-icon" aria-hidden="true">◆</span>
-        <span>To'liq ma'lumot faqat to'g'ri sertifikat kodi yoki QR kod orqali ochiladi.</span>
+        <span>{_e(tr(lang, "security_note"))}</span>
       </div>
     </section>
-    <section class="info-grid" aria-label="Tekshiruv imkoniyatlari">
+    <section class="info-grid" aria-label="{_e(tr(lang, "info_aria"))}">
       <article class="mini-card">
         <span class="num">01</span>
-        <h2>Haqiqiylik</h2>
-        <p>Sertifikat Meros Bilim rasmiy bazasida ro'yxatda borligini tasdiqlaydi.</p>
+        <h2>{_e(tr(lang, "card1_title"))}</h2>
+        <p>{_e(tr(lang, "card1_text"))}</p>
       </article>
       <article class="mini-card">
         <span class="num">02</span>
-        <h2>Sabab va sana</h2>
-        <p>Qaysi fan, qanday natija bilan va qachon berilgani ko'rsatiladi.</p>
+        <h2>{_e(tr(lang, "card2_title"))}</h2>
+        <p>{_e(tr(lang, "card2_text"))}</p>
       </article>
       <article class="mini-card">
         <span class="num">03</span>
-        <h2>Tezkor QR</h2>
-        <p>Telefon kamerasi bilan QR kodni skanerlash orqali darhol tekshiring.</p>
+        <h2>{_e(tr(lang, "card3_title"))}</h2>
+        <p>{_e(tr(lang, "card3_text"))}</p>
       </article>
     </section>
     """
-    return _page("Sertifikatni tasdiqlash — Meros Bilim", body)
+    return _page(tr(lang, "landing_title"), body, lang=lang, code=code)
 
 
-def render_certificate(record: dict) -> str:
+def render_certificate(record: dict, lang: str = DEFAULT_LANG) -> str:
+    lang = normalize_lang(lang)
     code = str(record.get("cert_no") or "")
-    full_name = str(record.get("full_name") or "Noma'lum")
+    full_name = str(record.get("full_name") or tr(lang, "unknown_name"))
     subject_id = str(record.get("subject_id") or "")
-    subject = subject_name(subject_id)
+    subject = subject_name(subject_id, lang)
     icon = SUBJECT_ICONS.get(subject_id, "📚")
     percent = int(record.get("percent") or 0)
     correct = int(record.get("correct") or 0)
     total = int(record.get("total") or 0)
-    date_numeric, date_text = issued_parts(str(record.get("created_at") or ""))
-    reason = reason_text(record)
-    is_demo = bool(record.get("is_demo"))
-    badge = "NAMUNA SERTIFIKAT" if is_demo else "TASDIQLANGAN"
-    pill_class = "demo" if is_demo else "ok"
-    demo_notice = (
-        '<div class="alert alert-demo" role="note"><span aria-hidden="true">i</span>'
-        "Bu namunaviy sertifikat — haqiqiy o'quvchi natijasi emas. "
-        "Sahifa QR kod va kod orqali tekshiruv qanday ishlashini ko'rsatadi.</div>"
-        if is_demo
-        else ""
-    )
-    status_value = (
-        '<span class="status-badge demo-badge">Namuna</span>'
-        if is_demo
-        else '<span class="status-badge ok-badge">Tasdiqlangan</span>'
-    )
+    date_numeric, date_text = issued_parts(str(record.get("created_at") or ""), lang)
+    reason = reason_text(record, lang)
+    score_detail = tr(lang, "score_detail").format(correct=correct, total=total)
     body = f"""
     <section class="card result">
       <div class="seal" aria-hidden="true"><span>✓</span></div>
-      <div class="status-pill {pill_class}">{badge}</div>
-      <p class="kicker">Sertifikat egasi</p>
+      <div class="status-pill ok">{_e(tr(lang, "result_badge"))}</div>
+      <p class="kicker">{_e(tr(lang, "holder_kicker"))}</p>
       <h1 class="holder">{_e(full_name)}</h1>
-      <p class="lead small">Ushbu sertifikat Meros Bilim ma'lumotlar bazasida ro'yxatga olingan.</p>
-      {demo_notice}
+      <p class="lead small">{_e(tr(lang, "result_lead"))}</p>
       <div class="reason-box">
-        <span class="reason-label">Nima uchun berilgan</span>
+        <span class="reason-label">{_e(tr(lang, "reason_label"))}</span>
         <p>{_e(reason)}</p>
       </div>
       <dl class="details">
         <div class="detail-row">
-          <dt>Fan</dt>
+          <dt>{_e(tr(lang, "detail_subject"))}</dt>
           <dd><span class="subject-ico" aria-hidden="true">{icon}</span> {_e(subject)}</dd>
         </div>
         <div class="detail-row">
-          <dt>Natija</dt>
-          <dd><strong>{percent}%</strong> <span class="muted">({correct}/{total} to'g'ri javob)</span></dd>
+          <dt>{_e(tr(lang, "detail_score"))}</dt>
+          <dd><strong>{percent}%</strong> <span class="muted">{_e(score_detail)}</span></dd>
         </div>
         <div class="detail-row">
-          <dt>Berilgan sana</dt>
-          <dd>{_e(date_numeric)} <span class="muted">&middot; {_e(date_text)} (O'zbekiston vaqti)</span></dd>
+          <dt>{_e(tr(lang, "detail_date"))}</dt>
+          <dd>{_e(date_numeric)} <span class="muted">&middot; {_e(date_text)} ({_e(tr(lang, "date_timezone"))})</span></dd>
         </div>
         <div class="detail-row">
-          <dt>Sertifikat raqami</dt>
+          <dt>{_e(tr(lang, "detail_number"))}</dt>
           <dd><code>{_e(code)}</code></dd>
         </div>
         <div class="detail-row">
-          <dt>Holati</dt>
-          <dd>{status_value}</dd>
+          <dt>{_e(tr(lang, "detail_status"))}</dt>
+          <dd><span class="status-badge ok-badge">{_e(tr(lang, "status_value"))}</span></dd>
         </div>
       </dl>
       <div class="result-actions">
-        <a class="btn-ghost" href="/">Boshqa sertifikatni tekshirish</a>
+        <a class="btn-ghost" href="{_e(_home_href(lang))}">{_e(tr(lang, "back_other"))}</a>
       </div>
-      <p class="fineprint">Ma'lumotlar Meros Bilimning rasmiy bazasidan olindi. Sertifikat haqiqiyligi shu sahifa orqali tasdiqlanadi.</p>
+      <p class="fineprint">{_e(tr(lang, "fineprint"))}</p>
     </section>
     """
-    return _page("Sertifikat tasdiqlandi — Meros Bilim", body)
+    return _page(tr(lang, "result_title"), body, lang=lang, code=code)
 
 
-def render_error(title: str, message: str, *, retry_after: str | None = None) -> str:
+def render_error(
+    title: str,
+    message: str,
+    *,
+    retry_after: str | None = None,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    lang = normalize_lang(lang)
     retry = (
         f'<p class="hint center">{_e(retry_after)}</p>' if retry_after else ""
     )
     body = f"""
     <section class="card result error-card">
       <div class="seal error-seal" aria-hidden="true"><span>×</span></div>
-      <div class="status-pill err">TEKSHIRUV NATIJASI</div>
+      <div class="status-pill err">{_e(tr(lang, "error_badge"))}</div>
       <h1 class="error-title">{_e(title)}</h1>
       <p class="lead small">{_e(message)}</p>
       {retry}
-      {_form_html()}
+      {_form_html(lang=lang)}
       <div class="result-actions">
-        <a class="btn-ghost" href="/">Bosh sahifaga qaytish</a>
+        <a class="btn-ghost" href="{_e(_home_href(lang))}">{_e(tr(lang, "back_home"))}</a>
       </div>
     </section>
     """
-    return _page(f"{title} — Meros Bilim", body)
+    return _page(f"{title} — Meros Bilim", body, lang=lang)
 
 
-def render_404() -> str:
+def render_404(lang: str = DEFAULT_LANG) -> str:
+    lang = normalize_lang(lang)
     return render_error(
-        "Sahifa topilmadi",
-        "Siz so'ragan sahifa mavjud emas. Sertifikatni tekshirish uchun bosh sahifaga qayting.",
+        tr(lang, "page404_title"),
+        tr(lang, "page404_message"),
+        lang=lang,
     )
 
 
@@ -377,6 +446,46 @@ body {
   width: min(100% - 32px, 880px);
   margin: 0 auto;
   padding: 34px 0 36px;
+}
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  background: rgba(3, 16, 38, 0.72);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.lang-switch a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: #c4d2ec;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-decoration: none;
+  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.lang-switch a:hover {
+  color: #fffaf0;
+  background: rgba(212, 175, 55, 0.14);
+}
+.lang-switch a.active {
+  color: #07162f;
+  background: linear-gradient(135deg, #fbe9b4 0%, #e3bd62 48%, #c99732 100%);
+  box-shadow: 0 4px 12px rgba(201, 151, 50, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 .brand { text-align: center; margin-bottom: 24px; }
 .brand-logo { display: inline-block; border-radius: 50%; line-height: 0; }
@@ -486,6 +595,42 @@ input[type="text"]:focus {
   border-color: var(--gold-light);
   box-shadow: 0 0 0 4px rgba(212, 175, 55, 0.18);
 }
+input[type="text"].input-error {
+  border-color: #ff8585;
+  background: rgba(64, 10, 18, 0.72);
+  box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.22);
+}
+input[type="text"].input-error:focus {
+  border-color: #ff9c9c;
+  box-shadow: 0 0 0 4px rgba(255, 92, 92, 0.3);
+}
+input[type="text"].input-error::placeholder { color: #ffb3b3; }
+.verify-form.has-error label { color: #ffb3b3; }
+.field-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 9px 0 0;
+  color: #ffb3b3;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.field-error::before {
+  content: "!";
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 120, 120, 0.22);
+  color: #ffd1d1;
+  font-size: 13px;
+  font-weight: 800;
+}
+[hidden] { display: none !important; }
 button[type="submit"], .btn-ghost {
   display: inline-flex;
   align-items: center;
@@ -554,12 +699,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold-light); ou
   color: #ffd1d1;
 }
 .alert-error > span:first-child { background: rgba(255, 120, 120, 0.22); color: #ffc2c2; }
-.alert-demo {
-  border: 1px solid rgba(246, 224, 162, 0.35);
-  background: rgba(212, 175, 55, 0.1);
-  color: #f6e6bf;
-}
-.alert-demo > span:first-child { background: rgba(246, 224, 162, 0.2); color: var(--gold-light); }
 .info-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -619,7 +758,6 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--gold-light); ou
   text-transform: uppercase;
 }
 .status-pill.ok { color: #b9f3d6; border-color: rgba(127, 224, 176, 0.45); background: rgba(127, 224, 176, 0.1); }
-.status-pill.demo { color: var(--gold-light); background: rgba(212, 175, 55, 0.1); }
 .status-pill.err { color: #ffd1d1; border-color: rgba(255, 157, 157, 0.4); background: rgba(255, 100, 100, 0.09); }
 .kicker {
   margin: 0 0 4px;
@@ -700,7 +838,6 @@ code {
   font-weight: 700;
 }
 .ok-badge { color: #b9f3d6; background: rgba(127, 224, 176, 0.13); border: 1px solid rgba(127, 224, 176, 0.34); }
-.demo-badge { color: var(--gold-light); background: rgba(212, 175, 55, 0.13); border: 1px solid rgba(212, 175, 55, 0.34); }
 .result-actions { margin-top: 4px; }
 .btn-ghost {
   height: 48px;
@@ -721,7 +858,9 @@ code {
 .foot a:hover { text-decoration: underline; }
 @media (max-width: 720px) {
   .info-grid { grid-template-columns: 1fr; }
-  .wrap { padding-top: 24px; }
+  .wrap { padding-top: 20px; }
+  .topbar { margin-bottom: 6px; }
+  .lang-switch a { min-width: 50px; height: 32px; padding: 0 10px; font-size: 11px; }
   .brand-logo img { width: 96px; height: 96px; }
   .brand-name { letter-spacing: 0.16em; }
   .brand-tag { letter-spacing: 0.22em; }
@@ -779,9 +918,24 @@ def _load_logo_bytes() -> bytes:
     return b""
 
 
+def _load_verify_js() -> bytes:
+    try:
+        return VERIFY_JS_PATH.read_bytes()
+    except OSError:
+        return b""
+
+
+def _parse_query(query: str) -> dict[str, list[str]]:
+    try:
+        return parse_qs(query, keep_blank_values=True, max_num_fields=10)
+    except ValueError:
+        return {}
+
+
 def make_handler(db_path: Path):
     db_path = Path(db_path)
     logo_bytes = _load_logo_bytes()
+    verify_js = _load_verify_js()
     limiter = FailureLimiter()
 
     class VerifyHandler(BaseHTTPRequestHandler):
@@ -818,7 +972,7 @@ def make_handler(db_path: Path):
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
-                "form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+                "script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
             )
             if not static:
                 self.send_header("Cache-Control", "no-store, max-age=0")
@@ -846,6 +1000,12 @@ def make_handler(db_path: Path):
                 return
             self._send(200, logo_bytes, "image/png", static=True)
 
+        def _send_verify_js(self) -> None:
+            if not verify_js:
+                self._send_html(404, render_404())
+                return
+            self._send(200, verify_js, "text/javascript; charset=utf-8", static=True)
+
         def log_message(self, fmt, *args):  # noqa: D401
             # SO'ROVLARNI LOGGA YOZMAYMIZ: kodlar maxfiy bo'lishi kerak.
             return
@@ -854,6 +1014,8 @@ def make_handler(db_path: Path):
         def _dispatch(self) -> None:
             parsed = urlsplit(self.path)
             path = parsed.path
+            params = _parse_query(parsed.query)
+            lang = normalize_lang((params.get("lang") or [""])[0])
 
             if path == "/healthz":
                 self._send(200, "Meros Bilim boti ishlayapti".encode("utf-8"), "text/plain; charset=utf-8")
@@ -867,44 +1029,89 @@ def make_handler(db_path: Path):
             if path in ("/static/logo.png", "/assets/logo.png"):
                 self._send_logo()
                 return
+            if path == "/static/verify.js":
+                self._send_verify_js()
+                return
             if path == "/":
-                self._send_html(200, render_landing())
+                self._send_html(200, render_landing(lang=lang))
                 return
             if path in ("/verify", "/tekshirish", "/sertifikat"):
                 self._handle_verify(parsed.query)
                 return
-            self._send_html(404, render_404())
+            self._send_html(404, render_404(lang))
 
         def _handle_verify(self, query: str) -> None:
-            params = parse_qs(query, keep_blank_values=True, max_num_fields=10)
+            params = _parse_query(query)
+            lang = normalize_lang((params.get("lang") or [""])[0])
             raw_code = (params.get("code") or [""])[0]
-            code = normalize_code(raw_code)
             ip = self._client_ip()
 
-            if not raw_code.strip():
-                self._send_html(400, render_landing("Iltimos, sertifikat kodini kiriting."))
-                return
             if limiter.is_blocked(ip):
                 self._send_html(
                     429,
                     render_error(
-                        "Juda ko'p urinish",
-                        "Noto'g'ri kod bir necha marta kiritildi. Iltimos, birozdan so'ng qayta urinib ko'ring.",
-                        retry_after="Xavfsizlik uchun bu manzildan tekshiruv vaqtincha cheklandi (10 daqiqa).",
+                        tr(lang, "rate_title"),
+                        tr(lang, "rate_message"),
+                        retry_after=tr(lang, "rate_retry"),
+                        lang=lang,
                     ),
                 )
                 return
-            if len(raw_code) > 64 or not valid_code_format(code):
-                limiter.add_failure(ip)
-                self._send_html(
-                    400,
-                    render_error(
-                        "Kod formati noto'g'ri",
-                        "Sertifikat kodi quyidagi ko'rinishda bo'lishi kerak: MB-XXXXX-XXXXX. "
-                        "Kodni sertifikatning chap pastki qismidan topishingiz mumkin.",
-                    ),
-                )
-                return
+
+            alnum = code_alnum(raw_code)
+            if not alnum.startswith("BT"):
+                # Yangi kodlar: MB-XXXXX-XXXXX. Harflar yetmasa, qizil ogohlantirish.
+                if alnum in ("", "M", "MB"):
+                    body = ""
+                elif alnum.startswith("MB"):
+                    body = alnum[2:]
+                else:
+                    body = alnum
+
+                if len(body) < MB_BODY_LEN:
+                    missing = MB_BODY_LEN - len(body)
+                    if body:
+                        partial = format_mb_body(body)
+                    elif alnum.startswith("M") or alnum == "MB":
+                        partial = "MB-"
+                    else:
+                        partial = ""
+                    self._send_html(
+                        400,
+                        render_landing(
+                            code=partial,
+                            field_error=missing_text(lang, missing),
+                            lang=lang,
+                        ),
+                    )
+                    return
+
+                if len(body) > MB_BODY_LEN or len(raw_code) > 64:
+                    limiter.add_failure(ip)
+                    self._send_html(
+                        400,
+                        render_error(
+                            tr(lang, "bad_format_title"),
+                            tr(lang, "bad_format_message"),
+                            lang=lang,
+                        ),
+                    )
+                    return
+                code = format_mb_body(body)
+            else:
+                # Eski BT-YYYYMMDD-NNNN ko'rinishidagi sertifikatlar uchun.
+                code = normalize_code(raw_code)
+                if len(raw_code) > 64 or not valid_code_format(code):
+                    limiter.add_failure(ip)
+                    self._send_html(
+                        400,
+                        render_error(
+                            tr(lang, "bad_format_title"),
+                            tr(lang, "bad_format_message"),
+                            lang=lang,
+                        ),
+                    )
+                    return
 
             record = lookup_certificate(code, db_path)
             if record is None:
@@ -912,15 +1119,15 @@ def make_handler(db_path: Path):
                 self._send_html(
                     404,
                     render_error(
-                        "Sertifikat topilmadi",
-                        "Bunday raqamli sertifikat Meros Bilim bazasida topilmadi. "
-                        "Kodni xatosiz kiritganingizni tekshirib, qayta urinib ko'ring.",
+                        tr(lang, "not_found_title"),
+                        tr(lang, "not_found_message"),
+                        lang=lang,
                     ),
                 )
                 return
 
             limiter.clear(ip)
-            self._send_html(200, render_certificate(record))
+            self._send_html(200, render_certificate(record, lang=lang))
 
         # -- HTTP metodlari -----------------------------------------------------
         def do_GET(self):  # noqa: N802
