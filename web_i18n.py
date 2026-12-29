@@ -83,16 +83,21 @@ TEXT: dict[str, dict[str, str]] = {
         "unknown_subject": "Nomaʼlum fan",
         "subject_ingliz": "Ingliz tili",
         "subject_dinshunoslik": "Dinshunoslik",
+        "subject_amaliy_matematika": "Amaliy matematika 1",
+        "subject_falsafa": "Falsafa",
+        "subject_iakt": "IAKTT-2026",
+        "subject_iqtisodiyot": "Iqtisodiy nazariya",
         "subject_random": "Aralash test",
         "reason_random": (
-            "Ingliz tili va dinshunoslik fanlari boʻyicha aralash testni "
+            "Barcha fanlar boʻyicha aralash testni "
             "{percent}% natija bilan yakunlaganligi uchun berilgan."
         ),
         "reason_subject": "{subject} fanidan testni {percent}% natija bilan yakunlaganligi uchun berilgan.",
         # SEO, navigatsiya, rasmiy belgi
         "seo_description": (
-            "Meros Bilim — Ingliz tili va Dinshunoslik fanlaridan onlayn testlar, "
-            "85% va undan yuqori natijaga rasmiy sertifikat hamda sertifikatlarni tekshirish xizmati."
+            "Meros Bilim — Ingliz tili, Dinshunoslik, Amaliy matematika, Falsafa, IAKTT va "
+            "Iqtisodiy nazariya fanlaridan onlayn testlar, 85% va undan yuqori natijaga "
+            "rasmiy sertifikat hamda sertifikatlarni tekshirish xizmati."
         ),
         "verified_title": "Rasmiy sayt",
         "nav_home": "Bosh sahifa",
@@ -135,8 +140,8 @@ TEXT: dict[str, dict[str, str]] = {
             "ishlaydi va yutuqlarini rasmiy sertifikat bilan tasdiqlaydi."
         ),
         "about_facts_aria": "Asosiy koʻrsatkichlar",
-        "about_fact1_title": "2 fan",
-        "about_fact1_text": "Ingliz tili va Dinshunoslik boʻyicha testlar",
+        "about_fact1_title": "6 fan",
+        "about_fact1_text": "Ingliz tili, dinshunoslik, amaliy matematika, falsafa, IAKTT va iqtisodiy nazariya boʻyicha testlar",
         "about_fact2_title": "20 + 30",
         "about_fact2_text": "Kunlik testda 20 savol, Random testda 30 savol",
         "about_fact3_title": "85%+",
@@ -155,8 +160,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "Nimalarni taklif qilamiz?",
         "about_offer_1": (
-            "Ingliz tili va Dinshunoslik fanlaridan testlar — har bir javobdan soʻng izoh va "
-            "kalit soʻzlar bilan."
+            "Barcha fanlardan testlar — har bir javobdan soʻng izoh va kalit soʻzlar bilan."
         ),
         "about_offer_2": (
             "📕 Xatolarim — xato qilingan savollarni qayta ishlash; toʻgʻri javob bersangiz, "
@@ -168,7 +172,8 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_offer_4": "📅 Kunlik test — har kuni 20 ta savol; fan yoki random tanlash mumkin.",
         "about_offer_5": (
-            "📊 Natijalarim — umumiy statistika, fanlar boʻyicha natijalar va olingan sertifikatlar."
+            "📊 Natijalarim va 🏆 Reyting — XP ball, daraja, kunlik seriya, haftalik TOP-3 bonuslari "
+            "va olingan sertifikatlar."
         ),
         "about_cert_title": "Sertifikat qanday beriladi?",
         "about_cert_p1": (
@@ -283,16 +288,21 @@ TEXT: dict[str, dict[str, str]] = {
         "unknown_subject": "Неизвестный предмет",
         "subject_ingliz": "Английский язык",
         "subject_dinshunoslik": "Религиоведение",
+        "subject_amaliy_matematika": "Прикладная математика 1",
+        "subject_falsafa": "Философия",
+        "subject_iakt": "ИАКТТ-2026",
+        "subject_iqtisodiyot": "Экономическая теория",
         "subject_random": "Смешанный тест",
         "reason_random": (
-            "Выдан за прохождение смешанного теста по английскому языку "
-            "и религиоведению с результатом {percent}%."
+            "Выдан за прохождение смешанного теста по всем предметам "
+            "с результатом {percent}%."
         ),
         "reason_subject": "Выдан за прохождение теста по предмету «{subject}» с результатом {percent}%.",
         # SEO, навигация, официальный знак
         "seo_description": (
-            "Meros Bilim — онлайн-тесты по английскому языку и религиоведению, официальные сертификаты "
-            "при результате от 85% и сервис проверки сертификатов."
+            "Meros Bilim — онлайн-тесты по английскому языку, религиоведению, прикладной математике, "
+            "философии, ИАКТТ и экономической теории, официальные сертификаты при результате от 85% "
+            "и сервис проверки сертификатов."
         ),
         "verified_title": "Официальный сайт",
         "nav_home": "Главная",
@@ -334,8 +344,8 @@ TEXT: dict[str, dict[str, str]] = {
             "над ошибками и подтверждают достижения официальным сертификатом."
         ),
         "about_facts_aria": "Основные показатели",
-        "about_fact1_title": "2 предмета",
-        "about_fact1_text": "Тесты по английскому языку и религиоведению",
+        "about_fact1_title": "6 предметов",
+        "about_fact1_text": "Тесты по английскому языку, религиоведению, прикладной математике, философии, ИАКТТ и экономической теории",
         "about_fact2_title": "20 + 30",
         "about_fact2_text": "20 вопросов в ежедневном тесте, 30 — в Random",
         "about_fact3_title": "85%+",
@@ -354,8 +364,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "Что мы предлагаем?",
         "about_offer_1": (
-            "Тесты по английскому языку и религиоведению — с пояснением и ключевыми словами "
-            "после каждого ответа."
+            "Тесты по всем предметам — с пояснением и ключевыми словами после каждого ответа."
         ),
         "about_offer_2": (
             "📕 Мои ошибки — повторная работа над неверными вопросами; после правильного ответа "
@@ -367,7 +376,8 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_offer_4": "📅 Ежедневный тест — 20 вопросов каждый день; можно выбрать предмет или random.",
         "about_offer_5": (
-            "📊 Мои результаты — общая статистика, результаты по предметам и полученные сертификаты."
+            "📊 Мои результаты и 🏆 Рейтинг — баллы XP, уровень, ежедневная серия, "
+            "бонусы TOP-3 за неделю и полученные сертификаты."
         ),
         "about_cert_title": "Как выдаётся сертификат?",
         "about_cert_p1": (
@@ -482,16 +492,21 @@ TEXT: dict[str, dict[str, str]] = {
         "unknown_subject": "Unknown subject",
         "subject_ingliz": "English language",
         "subject_dinshunoslik": "Religious studies",
+        "subject_amaliy_matematika": "Applied mathematics 1",
+        "subject_falsafa": "Philosophy",
+        "subject_iakt": "IAKTT-2026",
+        "subject_iqtisodiyot": "Economic theory",
         "subject_random": "Mixed test",
         "reason_random": (
-            "Awarded for completing the mixed test in English language and "
-            "religious studies with a score of {percent}%."
+            "Awarded for completing the mixed test across all subjects "
+            "with a score of {percent}%."
         ),
         "reason_subject": "Awarded for completing the {subject} test with a score of {percent}%.",
         # SEO, navigation, official badge
         "seo_description": (
-            "Meros Bilim — online tests in English and Religious studies, official certificates for "
-            "scores of 85% or higher, and a certificate verification service."
+            "Meros Bilim — online tests in English, religious studies, applied mathematics, "
+            "philosophy, IAKTT and economic theory, official certificates for scores of 85% or "
+            "higher, and a certificate verification service."
         ),
         "verified_title": "Official website",
         "nav_home": "Home",
@@ -533,8 +548,8 @@ TEXT: dict[str, dict[str, str]] = {
             "mistakes and confirm their achievements with an official certificate."
         ),
         "about_facts_aria": "Key facts",
-        "about_fact1_title": "2 subjects",
-        "about_fact1_text": "Tests in English and Religious studies",
+        "about_fact1_title": "6 subjects",
+        "about_fact1_text": "Tests in English, religious studies, applied mathematics, philosophy, IAKTT and economic theory",
         "about_fact2_title": "20 + 30",
         "about_fact2_text": "20 questions in the daily test, 30 in Random",
         "about_fact3_title": "85%+",
@@ -553,8 +568,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "What we offer",
         "about_offer_1": (
-            "Tests in English and Religious studies — with an explanation and key words after "
-            "every answer."
+            "Tests in every subject — with an explanation and key words after every answer."
         ),
         "about_offer_2": (
             "📕 My mistakes — revisit questions you got wrong; answer correctly and the question "
@@ -566,7 +580,8 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_offer_4": "📅 Daily test — 20 questions every day; choose a subject or random.",
         "about_offer_5": (
-            "📊 My results — overall statistics, results by subject and earned certificates."
+            "📊 My results and 🏆 Rating — XP points, level, daily streak, weekly TOP-3 bonuses "
+            "and earned certificates."
         ),
         "about_cert_title": "How certificates are awarded",
         "about_cert_p1": (

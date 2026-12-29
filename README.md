@@ -6,8 +6,8 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 
 1. **`/start`** — har safar parol so'raydi (avval kirgan bo'lsangiz ham).
 2. Parol: Render'dagi `PASSWORD` (yoki `.env` dagi `PASSWORD`) (katta-kichik harf farqlanadi).
-3. Parol to'g'ri bo'lsa, **ism va familyani to'liq kiritish majburiy** (kamida 2 so'z, masalan: `Aziz Karimov`). Kiritilgach bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `📕 Xatolarim`, `📅 Kunlik test`, `🎲 Random`, `🚪 Chiqish`.
-4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi.
+3. Parol to'g'ri bo'lsa, **ism va familyani to'liq kiritish majburiy** (kamida 2 so'z, masalan: `Aziz Karimov`). Kiritilgach bosh menyu chiqadi: fanlar, `📊 Natijalarim`, `🏆 Reyting`, `📕 Xatolarim`, `📅 Kunlik test`, `🎲 Random`, `🚪 Chiqish`.
+4. Fan tanlanadi va savollar ketma-ket chiqadi: sarlavhada fan ikonkasi, jarayon chizig'i (`▰▰▱▱...`) va savol raqami; variantlar to'liq matnda ko'rinadi, javob esa `A`, `B`, `C`, `D` tugmalari orqali tanlanadi. Yangi fanlarda hamda random/kunlik testlarda har bir savol ustida uning darajasi — `📘 Standart` yoki `🔥 Murakkab` — ko'rsatiladi.
 5. Javob **to'g'ri** bo'lsa: variant `✅` bilan belgilanadi, `✅ To'g'ri javob!` va "Keyingi savol" tugmasi chiqadi.
 6. Javob **xato** bo'lsa:
    - xato variant `❌` va chizilgan holda, to'g'ri variant `✅` va qalin holda belgilanadi;
@@ -15,19 +15,27 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
    - **💡 Nega xato?** — izoh chiqadi, unda `kalit_sozlar` avtomatik **qalin** qilib ajratiladi;
    - **🔑 Kalit so'zlar** alohida ro'yxat bo'lib chiqadi.
 7. `📕 Xatolarim` — xato qilingan savollarni qayta ishlash. To'g'ri javob bersangiz, savol xatolar ro'yxatidan o'chadi.
-8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika va olingan sertifikatlar soni.
-9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz va baho chiqadi.
-10. **🎲 Random** — har bosilganda mavjud barcha fanlardan (ingliz va dinshunoslik) **yangi 30 ta savol** istalgan joyidan aralashtirib olinadi; oldingi random testda chiqqan savollar takrorlanmaydi. Har bir savol yonida o'z fanining ikonkasi va nomi ko'rsatiladi. Natija `Random test` sifatida saqlanadi.
-11. **📅 Kunlik test** — fan tanlash ekrani chiqadi (fanlar, `🎲 Random` va `🏠 Bosh menyuga qaytish` tugmalari). Kuniga jami **20 ta savol** ishlash mumkin: qaysi fan yoki random tanlansa ham, shu kundagi javoblar hisoblanib, qolgan savollar soni ko'rsatiladi. Limit tugagach yangi kunlik test boshlanmaydi. Kunlik random ham ikkala fandan savol oladi, lekin asosiy Random'dan farqli — kunlik qolgan limit (ko'pi bilan 20 ta) va oldingi random savollarini takrorlamaydi.
+8. `📊 Natijalarim` — nechta test yechilgani, o'rtacha foiz, fanlar bo'yicha statistika, XP ball, daraja, kunlik seriya va olingan sertifikatlar soni.
+9. Test tugagach: jarayon chizig'i, to'g'ri/xato soni, foiz, baho, olingan XP (to'g'ri javoblar, yakunlash, kunlik va seriya bonuslari) hamda daraja chiqadi.
+10. **🎲 Random** — har bosilganda mavjud barcha fanlardan **yangi 30 ta savol** istalgan joyidan aralashtirib olinadi; standart va murakkab savollar taxminan teng (15/15) taqsimlanadi, har bir savolda darajasi yoziladi. Oldingi random testda chiqqan savollar takrorlanmaydi. Har bir savol yonida o'z fanining ikonkasi va nomi ko'rsatiladi. Natija `Random test` sifatida saqlanadi.
+11. **📅 Kunlik test** — fan tanlash ekrani chiqadi (fanlar, `🎲 Random` va `🏠 Bosh menyuga qaytish` tugmalari). Kuniga jami **20 ta savol** ishlash mumkin: qaysi fan yoki random tanlansa ham, shu kundagi javoblar hisoblanib, qolgan savollar soni ko'rsatiladi. Limit tugagach yangi kunlik test boshlanmaydi. Kunlik random ham barcha fanlardan savol oladi va standart/murakkab darajalarni aralashtiradi, lekin asosiy Random'dan farqli — kunlik qolgan limit (ko'pi bilan 20 ta) va oldingi random savollarini takrorlamaydi.
 12. **🎓 Sertifikat:** har qanday oddiy test, random yoki kunlik test **85% va undan yuqori** natija bilan yakunlansa, sertifikat beriladi (kunlik randomda fan nomi `Aralash test` bo'ladi). Kiritgan to'liq ism-familiyangiz, fan nomi, foiz, to'g'ri javoblar soni, sana va noyob sertifikat raqami bilan PNG rasm yuboriladi. Sertifikatda QR kod ham bo'ladi: u `https://legend-917-bot.onrender.com/verify?code=...` manziliga olib boradi. 85% dan past natijada sertifikat berilmaydi; xatolar ustida ishlash rejimida ham sertifikat berilmaydi.
 13. `🚪 Chiqish` yoki qayta `/start` — keyingi safar yana parol va ism-familiya so'raladi.
 14. `/help` — qisqacha qo'llanma.
 15. `/admin` — (yashirin, shaxsiy chatda) admin bildirishnomalari uchun chat ID ni eslab qoladi.
 
+### Mukofot, daraja va haftalik reyting
+
+- **⭐️ XP (ball):** har bir to'g'ri javob uchun **+2 XP**, testni yakunlash uchun **+5 XP** (xatolar ustida ishlash rejimidan tashqari). Kunlik testni yakunlash uchun qo'shimcha **+10 XP** va kunlik seriya bonusi: ketma-ket kunlar uchun `kun × 2 XP` (ko'pi bilan 7 kun = +14 XP). Bir kunda ikkinchi kunlik test yechilsa seriya takrorlanmaydi.
+- **🏅 Daraja:** har **100 XP** da keyingi daraja. Unvonlar: 1–2-daraja `Boshlovchi`, 3–4 `Izlanuvchi`, 5–7 `Bilimdon`, 8–10 `Ustoz`, 11+ `Afsonaviy`. Test yakunida yangi darajaga chiqilsa `🎉 Yangi daraja!` deb yoziladi.
+- **🏆 Reyting:** bosh menyudagi `🏆 Reyting` tugmasi joriy hafta (dushanbadan boshlab, O'zbekiston vaqti) TOP-10, o'tgan hafta g'oliblari va umumiy TOP-5 ni ism bilan ko'rsatadi; foydalanuvchi o'z haftalik va umumiy o'rnini ham ko'radi.
+- **🎁 Haftalik bonuslar:** har dushanba ertalab (00:05, O'zbekiston vaqti) yakunlangan hafta uchun TOP-3 ga bonus XP beriladi: 🥇 1-o'rin **+100 XP**, 🥈 2-o'rin **+60 XP**, 🥉 3-o'rin **+40 XP**. Bonus g'oliblarga bot orqali xabar qilinadi, umumiy XPga qo'shiladi, lekin keyingi haftalik reytingga hisoblanmaydi. Har bir hafta faqat bir marta hisoblanadi (`weekly_bonus_settlements`), bot qayta ishga tushganda ham o'tkazib yuborilgan haftalar avtomatik yopiladi.
+- Reytingda ism sifatida foydalanuvchining kiritgan to'liq ismi (yoki mavjud bo'lmasa Telegram ismi) ko'rsatiladi.
+
 ### Dizayn va profil
 
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
-- Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik.
+- Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili, 🕌 Dinshunoslik, 🧮 Amaliy matematika 1, 🦉 Falsafa, 💻 IAKTT-2026, 📈 Iqtisodiy nazariya.
 - Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
 - Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism-familiya va sana uchun `DejaVu Serif Bold` shrifti (ism va familyaning bosh harflari aniq katta harflar bo'lib ko'rinadi), `assets/signature.png` imzosi, imzo yonida ko'k rasmiy muhr (pechat: ikki halqa, «MEROS BILIM», «RASMIY SERTIFIKAT», yulduzchalar va «MB» monogrammasi), pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
 - Sana sertifikatda asl serif uslubida (shrift, o'lcham va rang o'zgarmaydi); faqat har bir sertifikat raqami uchun joyi `±24` piksel o'ngga yoki chapga va `±2` piksel yuqori/pastga suriladi. Sana qiymatining o'zi (masalan `26.12.2026`) o'zgarmaydi va yozuv "SANA / DATE" chizig'i hamda bezaklar ichida qoladi; bir xil sertifikat har doim bir xil ko'rinadi. Muhr ham har sertifikatda bir oz boshqa burchakka ( `±8°` ) burilgan bo'ladi.
@@ -41,7 +49,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 Bot bilan bir jarayonda, Render bergan `PORT` da Meros Bilim logotipli tekshiruv sayti ham ishlaydi:
 
 - `https://legend-917-bot.onrender.com/` — bosh sahifa: logotip, sertifikat kodini kiritish maydoni, sertifikat ko'rinishi, "Haqiqiylik / Sabab va sana / Tezkor QR" ma'lumot kartalari, yuqorida **"Biz haqimizda"** havolasi, kunduzgi/tungi rejim tugmasi va uch til tanlagichi.
-- `https://legend-917-bot.onrender.com/about` — **"Biz haqimizda"** sahifasi: MB logotipi bosilganda ochiladi (`/haqimizda` va `/biz-haqimizda` ham shu sahifaga olib boradi). Rasmiy uslubda: platforma haqida ma'lumot, `2 fan`, `20 + 30`, `85%+`, `24/7` ko'rsatkichlari, imkoniyatlar roʻyxati, sertifikat berish qoidalari, tekshirish tartibi, xavfsizlik va rasmiy maʼlumotlar (`@legend_917_bot`, `@cs_legenda`, sayt manzili). Sahifa uch tilda ham ishlaydi (`/about?lang=ru`, `/about?lang=en`) va yuqorida "← Bosh sahifa" havolasi bor.
+- `https://legend-917-bot.onrender.com/about` — **"Biz haqimizda"** sahifasi: MB logotipi bosilganda ochiladi (`/haqimizda` va `/biz-haqimizda` ham shu sahifaga olib boradi). Rasmiy uslubda: platforma haqida ma'lumot, `6 fan`, `20 + 30`, `85%+`, `24/7` ko'rsatkichlari, imkoniyatlar roʻyxati, sertifikat berish qoidalari, tekshirish tartibi, xavfsizlik va rasmiy maʼlumotlar (`@legend_917_bot`, `@cs_legenda`, sayt manzili). Sahifa uch tilda ham ishlaydi (`/about?lang=ru`, `/about?lang=en`) va yuqorida "← Bosh sahifa" havolasi bor.
 - **Qoʻllab-quvvatlash bloki** (barcha sahifalarda, pastda): `Telegram` tugmasi avval rasmiy botni (`https://t.me/legend_917_bot`) yangi oynada ochadi, shu zahoti saytda ishlab chiqaruvchi bilan bogʻlanish havolasi — `@cs_legenda` (`https://t.me/cs_legenda`) paydo boʻladi. Tanlov brauzerda (`localStorage`, `mb_support_clicked`) eslab qolinadi; JavaScript oʻchirilgan boʻlsa, `@cs_legenda` `<noscript>` orqali baribir koʻrsatiladi. Bot menyusidagi `/help` matnida ham sayt va ishlab chiqaruvchi koʻrsatilgan.
 - Sayt tepasida `UZB`, `RUS`, `ING` til tanlagichi bor: `UZB` — yangi o'zbek (lotin) tili, `RUS` — ruscha, `ING` — inglizcha. Til `?lang=uz`, `?lang=ru`, `?lang=en` orqali tanlanadi (standart — o'zbekcha); tanlangan til bosh sahifa, "Biz haqimizda", natija, xato sahifalari va forma yuborishda saqlanadi, natija sahifasida sertifikat kodi ham til almashtirganda yo'qolmaydi.
 - `https://legend-917-bot.onrender.com/verify?code=MB-NAMUN-A0001` — sertifikat tekshiruv natijasini ko'rish (QR ham shu manzilga olib boradi); ruscha va inglizcha uchun `&lang=ru` yoki `&lang=en` qo'shiladi.
@@ -116,10 +124,16 @@ Private repo bo'lsa, avval Render Dashboard'da GitHub akkauntini ulab, repo'ga r
 
 ## Savollar bazasi — `tests.json`
 
-Hozir `tests.json` ichida 2 ta fan va jami 336 ta savol bor:
+Hozir `tests.json` ichida 6 ta fan va jami 1936 ta savol bor:
 
 - **Ingliz tili** (`ingliz`) — 136 ta test savoli;
-- **Dinshunoslik** (`dinshunoslik`) — 200 ta test savoli.
+- **Dinshunoslik** (`dinshunoslik`) — 200 ta test savoli;
+- **Amaliy matematika 1** (`amaliy_matematika`) — 400 ta savol (200 `standart` + 200 `murakkab`);
+- **Falsafa** (`falsafa`) — 400 ta savol (200 `standart` + 200 `murakkab`);
+- **IAKTT-2026** (`iakt`) — 400 ta savol (200 `standart` + 200 `murakkab`);
+- **Iqtisodiy nazariya** (`iqtisodiyot`) — 400 ta savol (200 `standart` + 200 `murakkab`).
+
+Yangi fanlar `Downloads` dagi TXT fayllardan import qilingan. Takroriy fayllar (`falsafa_200_murakkab_test (1).txt`, `iakt_200_murakkab_test (1).txt` — asl nusxalari bilan bayt-baytiga bir xil) va takroriy `amaliy_matematika_400_test_opencode.json` to'plami (ikkala matematika TXT fayli bilan to'liq mos) import qilinmagan. Barcha 1600 ta yangi savolning IDlari, 4 ta varianti, javobi va izohi tekshirilgan; butun baza bo'yicha bir xil savol matni ikki marta uchramaydi.
 
 Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
 
@@ -136,7 +150,9 @@ Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
           "variantlar": ["1-variant", "2-variant", "3-variant", "4-variant"],
           "togri": 2,
           "izoh": "Xato javobdan keyin chiqadigan izoh.",
-          "kalit_sozlar": ["izoh", "kalit"]
+          "kalit_sozlar": ["izoh", "kalit"],
+          "daraja": "standart",
+          "mavzu": "1-mavzu: Mavzu nomi"
         }
       ]
     }
@@ -154,6 +170,8 @@ Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
 | `togri` | To'g'ri javob: `0` dan boshlangan tartib raqami (`0`=A, `1`=B, `2`=C, `3`=D) **yoki** harf: `"A"`, `"B"`, `"C"`, `"D"`. |
 | `izoh` | Xato javobdan keyin chiqadigan tushuntirish (nega xato). |
 | `kalit_sozlar` | `izoh` ichida avtomatik **qalin** qilib ko'rsatiladigan so'z/iboralar ro'yxati. |
+| `daraja` | Ixtiyoriy: `"standart"` yoki `"murakkab"`. Belgilanmagan eski savollar random/kunlik rejimida `Standart` deb ko'rsatiladi. |
+| `mavzu` | Ixtiyoriy: savol tegishli bo'lgan mavzu nomi (TXT fayllardagi `### ...` sarlavhasidan olingan). |
 
 - JSON'ni tahrirlagach botni qayta ishga tushiring (Render'da: commit push → avtomatik deploy; lokalda: `Ctrl+C`, so'ng `python main.py`).
 - JSON'da xato bo'lsa, bot ishga tushmaydi va qaysi savolda xato ekanini aniq aytadi.
@@ -198,4 +216,4 @@ PUBLIC_BASE_URL=https://legend-917-bot.onrender.com
 - `deploy_render.py` - Render API orqali avtomatik joylash skripti.
 - `.github/workflows/keepalive.yml` — Render free xizmatni 24/7 uyg'oq tutish uchun GitHub Actions: har 15 daqiqada navbatga qo'yiladigan, ~5 soat 45 daqiqa davomida har 4 daqiqada `/healthz` ni ping qiladigan uzluksiz ish.
 - `windows_autostart/` — Windows'da avtomatik ishga tushirish uchun `.bat` fayllar (ixtiyoriy).
-- `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar, sertifikatlar va kunlik limit (`daily_usage`; O'zbekiston sanasi bo'yicha, SQLite'da saqlanadi).
+- `data/bot.db` — foydalanuvchilar (to'liq ism-familiya bilan), natijalar, xatolar, sertifikatlar, kunlik limit (`daily_usage`; O'zbekiston sanasi bo'yicha) hamda mukofot tizimi (`user_rewards` — XP, daraja/seriya, `xp_events` — haftalik XP tarixi, `weekly_bonus_awards` va `weekly_bonus_settlements` — haftalik bonuslar) SQLite'da saqlanadi. Eski bazalar ishga tushganda avtomatik yangilanadi.

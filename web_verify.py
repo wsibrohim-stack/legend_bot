@@ -93,11 +93,19 @@ OG_LOCALES = {"uz": "uz_UZ", "ru": "ru_RU", "en": "en_US"}
 SUBJECT_KEYS = {
     "ingliz": "subject_ingliz",
     "dinshunoslik": "subject_dinshunoslik",
+    "amaliy_matematika": "subject_amaliy_matematika",
+    "falsafa": "subject_falsafa",
+    "iakt": "subject_iakt",
+    "iqtisodiyot": "subject_iqtisodiyot",
     "random": "subject_random",
 }
 SUBJECT_ICONS = {
     "ingliz": "🇬🇧",
     "dinshunoslik": "🕌",
+    "amaliy_matematika": "🧮",
+    "falsafa": "🦉",
+    "iakt": "💻",
+    "iqtisodiyot": "📈",
     "random": "🎲",
 }
 
