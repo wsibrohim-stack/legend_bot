@@ -19,6 +19,7 @@ import secrets
 import sqlite3
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -32,7 +33,7 @@ from telegram import (
     Update,
 )
 from telegram.constants import ParseMode
-from telegram.error import BadRequest
+from telegram.error import BadRequest, InvalidToken
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -2417,6 +2418,36 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 # --------------------------------------------------------------------------
 # Render / hosting uchun health-check server
 # --------------------------------------------------------------------------
+def telegram_token_holati(token: str) -> str:
+    """Tokenni getMe orqali tekshiradi: ok / invalid / unreachable.
+
+    Tarmoq xatosi sababli vaqtincha javob bo'lmasa 'unreachable' qaytadi —
+    bunda bot odatdagi qayta urinish tartibida ishlashda davom etadi.
+    """
+    import json
+    import urllib.error
+    import urllib.request
+
+    url = f"https://api.telegram.org/bot{token}/getMe"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return "ok" if data.get("ok") else "invalid"
+    except urllib.error.HTTPError as exc:
+        return "invalid" if exc.code in (401, 404) else "unreachable"
+    except Exception:
+        return "unreachable"
+
+
+def _veb_saytni_ushlab_tur() -> None:
+    """Render'dagi veb-sayt bot tokeni yaroqsiz bo'lganda ham ishlashda davom etsin."""
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+
+
 def start_health_server() -> None:
     """Hosting PORT muhit o'zgaruvchisini bersa, veb-sayt va health-check ochadi.
 
@@ -2467,6 +2498,18 @@ def main() -> None:
     log.info("Testlar yuklandi: %d fan, %d savol", len(SUBJECTS), len(QUESTIONS))
     start_health_server()
 
+    token_holati = telegram_token_holati(config.BOT_TOKEN)
+    if token_holati == "invalid":
+        log.error(
+            "BOT_TOKEN Telegram tomonidan rad etildi (yaroqsiz yoki bekor qilingan)."
+        )
+        if os.getenv("PORT"):
+            log.error("Bot polling ishlamaydi; veb-sayt ishlashda davom etadi.")
+            _veb_saytni_ushlab_tur()
+            return
+        print("XATO: BOT_TOKEN yaroqsiz yoki bekor qilingan.")
+        sys.exit(1)
+
     app = (
         Application.builder()
         .token(config.BOT_TOKEN)
@@ -2494,7 +2537,18 @@ def main() -> None:
     app.add_error_handler(on_error)
 
     log.info("Bot ishga tushdi. To'xtatish uchun Ctrl+C bosing.")
-    app.run_polling()
+    try:
+        app.run_polling()
+    except InvalidToken:
+        # Token bekor qilinsa ham veb-sayt (PORT berilgan bo'lsa) ishlashda
+        # davom etadi. Token matni logga yozilmaydi.
+        log.error(
+            "BOT_TOKEN Telegram tomonidan rad etildi. Bot polling to'xtadi; "
+            "sayt ishlashda davom etadi."
+        )
+        if not os.getenv("PORT"):
+            raise
+        _veb_saytni_ushlab_tur()
 
 
 if __name__ == "__main__":
