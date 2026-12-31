@@ -106,7 +106,6 @@ def load_tests(path: Path) -> None:
 
     subjects: dict[str, Subject] = {}
     questions: dict[tuple[str, str], Question] = {}
-    savol_matnlari: dict[str, str] = {}
 
     for si, s in enumerate(raw["testlar"], start=1):
         joy = f"{si}-fan"
@@ -217,14 +216,9 @@ def load_tests(path: Path) -> None:
             if not isinstance(manba_xom, str):
                 raise ValueError(f'{qjoy}: "manba" matn bo\'lishi kerak.')
 
-            # Butun baza bo'yicha bir xil savol matni takrorlanmasligi shart.
-            savol_kaliti = re.sub(r"\s+", " ", savol.strip().lower())
-            oldingi = savol_matnlari.get(savol_kaliti)
-            if oldingi:
-                raise ValueError(
-                    f'{qjoy}: savol matni takrorlangan (avval {oldingi} da uchragan).'
-                )
-            savol_matnlari[savol_kaliti] = f"{sid}/{qid}"
+            # Bir xil savol matni turli variantlar bilan bir necha marta
+            # uchrashi mumkin (manba bazada shunday), shuning uchun matn
+            # takrori xato hisoblanmaydi.
 
             savollar.append(
                 Question(
@@ -725,11 +719,15 @@ PENDING_KEYWORD: set[int] = set()
 # --------------------------------------------------------------------------
 SUBJECT_IKONKALARI = {
     "ingliz": "🇬🇧",
+    "ingliz_48soat": "🇬🇧",
     "dinshunoslik": "🕌",
+    "religiovedenie": "🕌",
     "amaliy_matematika": "🧮",
     "falsafa": "🦉",
+    "filosofiya": "🦉",
     "iakt": "💻",
     "iqtisodiyot": "📈",
+    "ekonomicheskaya": "📈",
 }
 
 PAROL_SORASH = (
@@ -834,6 +832,9 @@ KALIT_SOZ_SORASH = (
     "Masalan: <code>became friends</code>"
 )
 KALIT_SOZ_NATIJALAR_LIMITI = 5
+KALIT_SOZ_SAVOL_LIMITI = 220
+KALIT_SOZ_JAVOB_LIMITI = 140
+KALIT_SOZ_XABAR_LIMITI = 3800  # Telegram limiti 4096 belgi; xavfsiz zaxira bilan
 
 
 def _qidiruv_norm(matn: str) -> str:
@@ -925,19 +926,19 @@ def kalit_soz_javobi(matn: str) -> tuple[str, InlineKeyboardMarkup]:
         "🔍 <b>Kalit so'z bo'yicha natija</b>",
         f"So'rov: <code>{esc(so_rov)}</code>",
     ]
+    korsatilgan = 0
     for subject, q in topildi:
-        qatorlar.extend(
-            [
-                "",
-                "━━━━━━━━━━━━━━",
-                "",
-                f"📚 <b>Fan:</b> {fan_ikonasi(subject)} {esc(subject.nomi)}",
-                f"❓ <b>Savol:</b> {esc(q.savol)}",
-                f"✅ <b>To'g'ri javob:</b> {harf(q.togri)}) {esc(q.variantlar[q.togri])}",
-            ]
-        )
+        karta = [
+            "",
+            "━━━━━━━━━━━━━━",
+            "",
+            f"📚 <b>Fan:</b> {fan_ikonasi(subject)} {esc(subject.nomi)}",
+            f"❓ <b>Savol:</b> {esc(qisqa(q.savol, KALIT_SOZ_SAVOL_LIMITI))}",
+            f"✅ <b>To'g'ri javob:</b> {harf(q.togri)}) "
+            f"{esc(qisqa(q.variantlar[q.togri], KALIT_SOZ_JAVOB_LIMITI))}",
+        ]
         if q.izoh:
-            qatorlar.extend(
+            karta.extend(
                 [
                     "",
                     "💡 <b>Izoh:</b>",
@@ -945,7 +946,7 @@ def kalit_soz_javobi(matn: str) -> tuple[str, InlineKeyboardMarkup]:
                 ]
             )
         if q.kalit_sozlar:
-            qatorlar.append(
+            karta.append(
                 "🔑 <b>Kalit so'zlar:</b> "
                 + " · ".join(f"<b>{esc(k)}</b>" for k in q.kalit_sozlar)
             )
@@ -954,13 +955,23 @@ def kalit_soz_javobi(matn: str) -> tuple[str, InlineKeyboardMarkup]:
             manba += f" · №{q.raqam}"
         if q.manba:
             manba += f" · {esc(q.manba)}"
-        qatorlar.append(manba)
+        karta.append(manba)
 
-    if jami > len(topildi):
+        # Xabar Telegram chegarasidan oshib ketmasligi uchun keyingi
+        # kartochkani qo'shishdan oldin umumiy uzunlikni tekshiramiz.
+        if (
+            korsatilgan > 0
+            and len("\n".join(qatorlar + karta)) + 260 > KALIT_SOZ_XABAR_LIMITI
+        ):
+            break
+        qatorlar.extend(karta)
+        korsatilgan += 1
+
+    if jami > korsatilgan:
         qatorlar.extend(
             [
                 "",
-                f"ℹ️ Yana <b>{jami - len(topildi)}</b> ta savol topildi. "
+                f"ℹ️ Yana <b>{jami - korsatilgan}</b> ta savol topildi. "
                 "Kalit so'zni aniqroq yozsangiz, kerakli savolni ko'rsataman.",
             ]
         )
