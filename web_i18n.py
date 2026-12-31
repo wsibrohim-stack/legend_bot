@@ -142,8 +142,8 @@ TEXT: dict[str, dict[str, str]] = {
         "about_facts_aria": "Asosiy koʻrsatkichlar",
         "about_fact1_title": "6 fan",
         "about_fact1_text": "Ingliz tili, dinshunoslik, amaliy matematika, falsafa, IAKTT va iqtisodiy nazariya boʻyicha testlar",
-        "about_fact2_title": "20 + 30",
-        "about_fact2_text": "Kunlik testda 20 savol, Random testda 30 savol",
+        "about_fact2_title": "🔍 Kalit so'z",
+        "about_fact2_text": "Kalit so'z bo'yicha fan, savol, to'g'ri javob va izoh ko'rsatiladi",
         "about_fact3_title": "85%+",
         "about_fact3_text": "Sertifikat uchun minimal natija",
         "about_fact4_title": "24/7",
@@ -170,14 +170,17 @@ TEXT: dict[str, dict[str, str]] = {
             "🎲 Random test — barcha fanlardan 30 ta yangi savol; oldingi urinishlardagi savollar "
             "takrorlanmaydi."
         ),
-        "about_offer_4": "📅 Kunlik test — har kuni 20 ta savol; fan yoki random tanlash mumkin.",
+        "about_offer_4": (
+            "🔍 Kalit so'z — kalit so'zni yozsangiz, u qaysi fandagi qaysi savolga tegishli ekani, "
+            "to'g'ri javob va izoh ko'rsatiladi."
+        ),
         "about_offer_5": (
-            "📊 Natijalarim va 🏆 Reyting — XP ball, daraja, kunlik seriya, haftalik TOP-3 bonuslari "
-            "va olingan sertifikatlar."
+            "🎓 Sertifikat — testni 85% va undan yuqori natija bilan yakunlasangiz, rasmiy sertifikat "
+            "beriladi."
         ),
         "about_cert_title": "Sertifikat qanday beriladi?",
         "about_cert_p1": (
-            "Oddiy, random yoki kunlik testni 85% va undan yuqori natija bilan yakunlasangiz, sizga "
+            "Oddiy yoki random testni 85% va undan yuqori natija bilan yakunlasangiz, sizga "
             "Meros Bilimning rasmiy sertifikati beriladi. Xatolar ustida ishlash rejimida sertifikat "
             "berilmaydi."
         ),
@@ -346,8 +349,8 @@ TEXT: dict[str, dict[str, str]] = {
         "about_facts_aria": "Основные показатели",
         "about_fact1_title": "6 предметов",
         "about_fact1_text": "Тесты по английскому языку, религиоведению, прикладной математике, философии, ИАКТТ и экономической теории",
-        "about_fact2_title": "20 + 30",
-        "about_fact2_text": "20 вопросов в ежедневном тесте, 30 — в Random",
+        "about_fact2_title": "🔍 Ключевое слово",
+        "about_fact2_text": "По ключевому слову показываются предмет, вопрос, правильный ответ и пояснение",
         "about_fact3_title": "85%+",
         "about_fact3_text": "Минимальный результат для сертификата",
         "about_fact4_title": "24/7",
@@ -374,14 +377,16 @@ TEXT: dict[str, dict[str, str]] = {
             "🎲 Random-тест — 30 новых вопросов из всех предметов; вопросы прошлых попыток "
             "не повторяются."
         ),
-        "about_offer_4": "📅 Ежедневный тест — 20 вопросов каждый день; можно выбрать предмет или random.",
+        "about_offer_4": (
+            "🔍 Ключевое слово — введите слово: бот покажет, к какому предмету и вопросу оно "
+            "относится, правильный ответ и пояснение."
+        ),
         "about_offer_5": (
-            "📊 Мои результаты и 🏆 Рейтинг — баллы XP, уровень, ежедневная серия, "
-            "бонусы TOP-3 за неделю и полученные сертификаты."
+            "🎓 Сертификат — при результате 85% и выше по тесту выдаётся официальный сертификат."
         ),
         "about_cert_title": "Как выдаётся сертификат?",
         "about_cert_p1": (
-            "Если вы завершили обычный, random- или ежедневный тест с результатом 85% и выше, вам "
+            "Если вы завершили обычный или random-тест с результатом 85% и выше, вам "
             "выдаётся официальный сертификат Meros Bilim. В режиме работы над ошибками сертификат "
             "не выдаётся."
         ),
@@ -550,8 +555,8 @@ TEXT: dict[str, dict[str, str]] = {
         "about_facts_aria": "Key facts",
         "about_fact1_title": "6 subjects",
         "about_fact1_text": "Tests in English, religious studies, applied mathematics, philosophy, IAKTT and economic theory",
-        "about_fact2_title": "20 + 30",
-        "about_fact2_text": "20 questions in the daily test, 30 in Random",
+        "about_fact2_title": "🔍 Keyword",
+        "about_fact2_text": "Keyword search shows the subject, question, correct answer and explanation",
         "about_fact3_title": "85%+",
         "about_fact3_text": "Minimum score required for a certificate",
         "about_fact4_title": "24/7",
@@ -578,14 +583,16 @@ TEXT: dict[str, dict[str, str]] = {
             "🎲 Random test — 30 fresh questions from all subjects; questions from earlier attempts "
             "are never repeated."
         ),
-        "about_offer_4": "📅 Daily test — 20 questions every day; choose a subject or random.",
+        "about_offer_4": (
+            "🔍 Keyword — type a keyword and the bot shows which subject and question it belongs to, "
+            "the correct answer and the explanation."
+        ),
         "about_offer_5": (
-            "📊 My results and 🏆 Rating — XP points, level, daily streak, weekly TOP-3 bonuses "
-            "and earned certificates."
+            "🎓 Certificate — complete a test with 85% or higher and receive an official certificate."
         ),
         "about_cert_title": "How certificates are awarded",
         "about_cert_p1": (
-            "If you complete a regular, random or daily test with a score of 85% or higher, you receive "
+            "If you complete a regular or random test with a score of 85% or higher, you receive "
             "an official Meros Bilim certificate. No certificate is awarded in mistakes-practice mode."
         ),
         "about_cert_p2": (

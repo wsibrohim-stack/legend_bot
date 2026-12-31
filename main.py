@@ -18,7 +18,6 @@ import re
 import secrets
 import sqlite3
 import sys
-import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -72,6 +71,8 @@ class Question:
     kalit_sozlar: tuple[str, ...]
     daraja: str = ""  # "standart", "murakkab" yoki bo'sh (eski savollar)
     mavzu: str = ""
+    raqam: int | None = None  # manba fayldagi savol raqami (ixtiyoriy)
+    manba: str = ""  # manba fayl nomi (ixtiyoriy)
 
 
 @dataclass(frozen=True)
@@ -198,6 +199,24 @@ def load_tests(path: Path) -> None:
             if not isinstance(mavzu_xom, str):
                 raise ValueError(f'{qjoy}: "mavzu" matn bo\'lishi kerak.')
 
+            raqam_xom = q.get("raqam")
+            if raqam_xom is None:
+                raqam: int | None = None
+            elif (
+                isinstance(raqam_xom, int)
+                and not isinstance(raqam_xom, bool)
+                and raqam_xom >= 0
+            ):
+                raqam = raqam_xom
+            else:
+                raise ValueError(
+                    f'{qjoy}: "raqam" manfiy bo\'lmagan butun son bo\'lishi kerak.'
+                )
+
+            manba_xom = q.get("manba", "")
+            if not isinstance(manba_xom, str):
+                raise ValueError(f'{qjoy}: "manba" matn bo\'lishi kerak.')
+
             # Butun baza bo'yicha bir xil savol matni takrorlanmasligi shart.
             savol_kaliti = re.sub(r"\s+", " ", savol.strip().lower())
             oldingi = savol_matnlari.get(savol_kaliti)
@@ -217,6 +236,8 @@ def load_tests(path: Path) -> None:
                     kalit_sozlar=tuple(k.strip() for k in kws if k.strip()),
                     daraja=daraja,
                     mavzu=mavzu_xom.strip(),
+                    raqam=raqam,
+                    manba=manba_xom.strip(),
                 )
             )
             questions[(sid, qid)] = savollar[-1]
@@ -297,14 +318,6 @@ def init_db() -> None:
                 full_name     TEXT,
                 registered_at TEXT NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS results (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id    INTEGER NOT NULL,
-                subject_id TEXT    NOT NULL,
-                correct    INTEGER NOT NULL,
-                total      INTEGER NOT NULL,
-                created_at TEXT    NOT NULL
-            );
             CREATE TABLE IF NOT EXISTS mistakes (
                 user_id      INTEGER NOT NULL,
                 subject_id   TEXT    NOT NULL,
@@ -325,47 +338,15 @@ def init_db() -> None:
                 is_demo     INTEGER NOT NULL DEFAULT 0,
                 created_at  TEXT    NOT NULL
             );
-            CREATE TABLE IF NOT EXISTS daily_usage (
-                user_id INTEGER NOT NULL,
-                day     TEXT    NOT NULL,
-                used    INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, day)
-            );
             CREATE TABLE IF NOT EXISTS settings (
                 key   TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS user_rewards (
-                user_id        INTEGER PRIMARY KEY,
-                xp             INTEGER NOT NULL DEFAULT 0,
-                daily_streak   INTEGER NOT NULL DEFAULT 0,
-                last_daily_day TEXT,
-                display_name   TEXT NOT NULL DEFAULT '',
-                updated_at     TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS xp_events (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id    INTEGER NOT NULL,
-                amount     INTEGER NOT NULL,
-                source     TEXT    NOT NULL,
-                week_key   TEXT    NOT NULL,
-                created_at TEXT    NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_xp_events_week
-                ON xp_events(week_key, user_id);
-            CREATE TABLE IF NOT EXISTS weekly_bonus_settlements (
-                week_key   TEXT PRIMARY KEY,
-                settled_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS weekly_bonus_awards (
-                id        INTEGER PRIMARY KEY AUTOINCREMENT,
-                week_key  TEXT    NOT NULL,
-                user_id   INTEGER NOT NULL,
-                rank      INTEGER NOT NULL,
-                weekly_xp INTEGER NOT NULL,
-                bonus_xp  INTEGER NOT NULL,
-                created_at TEXT   NOT NULL,
-                UNIQUE(week_key, user_id)
+                user_id      INTEGER PRIMARY KEY,
+                xp           INTEGER NOT NULL DEFAULT 0,
+                display_name TEXT    NOT NULL DEFAULT '',
+                updated_at   TEXT    NOT NULL
             );
             """
         )
@@ -543,14 +524,6 @@ def mistake_ids(user_id: int, subject_id: str) -> list[str]:
     return [r["question_id"] for r in rows]
 
 
-def save_result(user_id: int, subject_id: str, correct: int, total: int) -> None:
-    with db() as conn:
-        conn.execute(
-            "INSERT INTO results (user_id, subject_id, correct, total, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user_id, subject_id, correct, total, _now()),
-        )
-
-
 DEMO_SERTIFIKAT_KODI = "MB-NAMUN-A0001"
 DEMO_SERTIFIKAT_SANASI = "2026-12-26 08:00:00"  # UTC (O'zbekistonda 26.12.2026, 13:00)
 IBROHIM_SERTIFIKAT_KODI = "MB-SWVWD-S7M83"
@@ -630,77 +603,16 @@ def save_certificate(
     raise RuntimeError("Noyob sertifikat kodi yaratib bo'lmadi")
 
 
-def certificate_count(user_id: int) -> int:
-    with db() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS n FROM certificates WHERE user_id = ?", (user_id,)
-        ).fetchone()
-    return int(row["n"]) if row else 0
-
-
 SERTIFIKAT_CHEGARASI = 85
-DAILY_LIMIT = 20
 TZ_UZ = timezone(timedelta(hours=5))
 
 
-def _today_uz() -> str:
-    """O'zbekiston vaqti bo'yicha bugungi sana (kunlik limit shu sana bo'yicha)."""
-    return datetime.now(TZ_UZ).strftime("%Y-%m-%d")
-
-
-def daily_used(user_id: int) -> int:
-    with db() as conn:
-        row = conn.execute(
-            "SELECT used FROM daily_usage WHERE user_id = ? AND day = ?",
-            (user_id, _today_uz()),
-        ).fetchone()
-    return int(row["used"]) if row else 0
-
-
-def add_daily_usage(user_id: int, count: int = 1) -> int:
-    day = _today_uz()
-    with db() as conn:
-        conn.execute(
-            """
-            INSERT INTO daily_usage (user_id, day, used)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id, day) DO UPDATE SET used = daily_usage.used + excluded.used
-            """,
-            (user_id, day, count),
-        )
-        row = conn.execute(
-            "SELECT used FROM daily_usage WHERE user_id = ? AND day = ?",
-            (user_id, day),
-        ).fetchone()
-    return int(row["used"]) if row else count
-
-
-def daily_remaining(user_id: int) -> int:
-    return max(0, DAILY_LIMIT - daily_used(user_id))
-
-
 # --------------------------------------------------------------------------
-# Ball (XP), daraja, kunlik seriya va haftalik reyting
+# Ball (XP) va daraja
 # --------------------------------------------------------------------------
 XP_PER_CORRECT = 2
 XP_TEST_COMPLETE = 5
-XP_DAILY_BONUS = 10
-XP_DAILY_STREAK_STEP = 2
-XP_DAILY_STREAK_CAP = 7
 XP_LEVEL_STEP = 100
-WEEKLY_BONUS_XP = {1: 100, 2: 60, 3: 40}
-_WEEKLY_SETTLE_LOCK = threading.Lock()
-
-
-def _yesterday_uz() -> str:
-    return (datetime.now(TZ_UZ).date() - timedelta(days=1)).strftime("%Y-%m-%d")
-
-
-def _week_key() -> str:
-    """O'zbekiston vaqti bo'yicha dushanbadan boshlanadigan hafta kaliti."""
-    today = datetime.now(TZ_UZ).date()
-    monday = today - timedelta(days=today.weekday())
-    return monday.strftime("%Y-%m-%d")
 
 
 def daraja_unvoni(level: int) -> str:
@@ -729,28 +641,6 @@ def daraja_malumoti(xp: int) -> dict:
     }
 
 
-def reward_stats(user_id: int) -> dict:
-    with db() as conn:
-        row = conn.execute(
-            "SELECT xp, daily_streak, last_daily_day, display_name "
-            "FROM user_rewards WHERE user_id = ?",
-            (user_id,),
-        ).fetchone()
-    if not row:
-        return {
-            "xp": 0,
-            "daily_streak": 0,
-            "last_daily_day": None,
-            "display_name": "",
-        }
-    return {
-        "xp": int(row["xp"]),
-        "daily_streak": int(row["daily_streak"]),
-        "last_daily_day": row["last_daily_day"],
-        "display_name": row["display_name"] or "",
-    }
-
-
 def award_test_reward(
     user_id: int,
     mode: str,
@@ -758,61 +648,34 @@ def award_test_reward(
     total: int,
     display_name: str | None = None,
 ) -> dict:
-    """Yakunlangan test uchun XP, kunlik bonus va seriya bonusini yozadi."""
+    """Yakunlangan test uchun XP va darajani yozadi."""
     correct = max(0, min(int(correct), int(total)))
     correct_xp = correct * XP_PER_CORRECT
     completion_bonus = XP_TEST_COMPLETE if total > 0 and mode != "xato" else 0
-    daily_bonus = XP_DAILY_BONUS if mode == "daily" else 0
-    today = _today_uz()
+    earned = correct_xp + completion_bonus
     now = _now()
-    source = mode if mode in ("test", "random", "daily") else "test"
 
     with db() as conn:
         row = conn.execute(
-            "SELECT xp, daily_streak, last_daily_day, display_name "
-            "FROM user_rewards WHERE user_id = ?",
+            "SELECT xp, display_name FROM user_rewards WHERE user_id = ?",
             (user_id,),
         ).fetchone()
         old_xp = int(row["xp"]) if row else 0
-        streak = int(row["daily_streak"]) if row else 0
-        last_day = row["last_daily_day"] if row else None
         old_name = (row["display_name"] or "") if row else ""
-
-        streak_bonus = 0
-        if mode == "daily":
-            if last_day == today:
-                streak = max(1, streak)
-            elif last_day == _yesterday_uz():
-                streak += 1
-                streak_bonus = min(streak, XP_DAILY_STREAK_CAP) * XP_DAILY_STREAK_STEP
-            else:
-                streak = 1
-                streak_bonus = XP_DAILY_STREAK_STEP
-            last_day = today
-
         name = (display_name or "").strip() or old_name
-        earned = correct_xp + completion_bonus + daily_bonus + streak_bonus
         new_xp = old_xp + earned
 
         if row:
             conn.execute(
-                "UPDATE user_rewards SET xp = ?, daily_streak = ?, last_daily_day = ?, "
-                "display_name = ?, updated_at = ? WHERE user_id = ?",
-                (new_xp, streak, last_day, name, now, user_id),
+                "UPDATE user_rewards SET xp = ?, display_name = ?, updated_at = ? "
+                "WHERE user_id = ?",
+                (new_xp, name, now, user_id),
             )
         else:
             conn.execute(
-                "INSERT INTO user_rewards "
-                "(user_id, xp, daily_streak, last_daily_day, display_name, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (user_id, new_xp, streak, last_day, name, now),
-            )
-
-        if earned:
-            conn.execute(
-                "INSERT INTO xp_events (user_id, amount, source, week_key, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (user_id, earned, source, _week_key(), now),
+                "INSERT INTO user_rewards (user_id, xp, display_name, updated_at) "
+                "VALUES (?, ?, ?, ?)",
+                (user_id, new_xp, name, now),
             )
 
     before = daraja_malumoti(old_xp)
@@ -821,9 +684,6 @@ def award_test_reward(
         "earned": earned,
         "correct_xp": correct_xp,
         "completion_bonus": completion_bonus,
-        "daily_bonus": daily_bonus,
-        "streak_bonus": streak_bonus,
-        "streak": streak,
         "total_xp": new_xp,
         "level_before": before["level"],
         "level_after": after["level"],
@@ -832,288 +692,13 @@ def award_test_reward(
     }
 
 
-def _reyting_ism_sql() -> str:
-    return (
-        "COALESCE(NULLIF(r.display_name, ''), NULLIF(u.full_name, ''), "
-        "NULLIF(u.first_name, ''), 'O''quvchi')"
-    )
-
-
-def haftalik_reyting(limit: int = 10) -> list[sqlite3.Row]:
-    with db() as conn:
-        return conn.execute(
-            f"""
-            SELECT e.user_id, SUM(e.amount) AS xp, {_reyting_ism_sql()} AS name
-            FROM xp_events e
-            LEFT JOIN user_rewards r ON r.user_id = e.user_id
-            LEFT JOIN users u ON u.user_id = e.user_id
-            WHERE e.week_key = ? AND e.source != 'weekly_bonus'
-            GROUP BY e.user_id
-            HAVING xp > 0
-            ORDER BY xp DESC, e.user_id ASC
-            LIMIT ?
-            """,
-            (_week_key(), max(0, int(limit))),
-        ).fetchall()
-
-
-def umumiy_reyting(limit: int = 10) -> list[sqlite3.Row]:
-    with db() as conn:
-        return conn.execute(
-            f"""
-            SELECT r.user_id, r.xp AS xp, {_reyting_ism_sql()} AS name
-            FROM user_rewards r
-            LEFT JOIN users u ON u.user_id = r.user_id
-            WHERE r.xp > 0
-            ORDER BY r.xp DESC, r.user_id ASC
-            LIMIT ?
-            """,
-            (max(0, int(limit)),),
-        ).fetchall()
-
-
-def foydalanuvchi_haftalik_xp(user_id: int) -> int:
-    with db() as conn:
-        row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) AS xp FROM xp_events "
-            "WHERE user_id = ? AND week_key = ? AND source != 'weekly_bonus'",
-            (user_id, _week_key()),
-        ).fetchone()
-    return int(row["xp"]) if row else 0
-
-
-def haftalik_orin(user_id: int) -> int:
-    my_xp = foydalanuvchi_haftalik_xp(user_id)
-    if my_xp <= 0:
-        return 0
-    with db() as conn:
-        row = conn.execute(
-            """
-            SELECT COUNT(*) AS n FROM (
-                SELECT user_id, SUM(amount) AS xp FROM xp_events
-                WHERE week_key = ? AND source != 'weekly_bonus'
-                GROUP BY user_id
-            ) t
-            WHERE t.xp > ? OR (t.xp = ? AND t.user_id < ?)
-            """,
-            (_week_key(), my_xp, my_xp, user_id),
-        ).fetchone()
-    return int(row["n"]) + 1 if row else 1
-
-
-def umumiy_orin(user_id: int) -> int:
-    stats = reward_stats(user_id)
-    my_xp = stats["xp"]
-    if my_xp <= 0:
-        return 0
-    with db() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS n FROM user_rewards "
-            "WHERE xp > ? OR (xp = ? AND user_id < ?)",
-            (my_xp, my_xp, user_id),
-        ).fetchone()
-    return int(row["n"]) + 1 if row else 1
-
-
-def oxirgi_hafta_avards() -> tuple[str, list[sqlite3.Row]]:
-    with db() as conn:
-        row = conn.execute(
-            "SELECT MAX(week_key) AS week_key FROM weekly_bonus_awards"
-        ).fetchone()
-        week = row["week_key"] if row and row["week_key"] else ""
-        if not week:
-            return "", []
-        awards = conn.execute(
-            f"""
-            SELECT a.week_key, a.user_id, a.rank, a.weekly_xp, a.bonus_xp,
-                   {_reyting_ism_sql()} AS name
-            FROM weekly_bonus_awards a
-            LEFT JOIN user_rewards r ON r.user_id = a.user_id
-            LEFT JOIN users u ON u.user_id = a.user_id
-            WHERE a.week_key = ?
-            ORDER BY a.rank ASC
-            """,
-            (week,),
-        ).fetchall()
-    return week, awards
-
-
-def settle_weekly_bonuses() -> list[dict]:
-    """Yakunlangan haftalar uchun TOP-3 foydalanuvchiga bonus XP beradi.
-
-    Funksiya idempotent: har bir hafta faqat bir marta hisoblanadi.
-    """
-    current_week = _week_key()
-    awards: list[dict] = []
-    with _WEEKLY_SETTLE_LOCK:
-        with db() as conn:
-            pending = conn.execute(
-                """
-                SELECT DISTINCT e.week_key
-                FROM xp_events e
-                LEFT JOIN weekly_bonus_settlements s ON s.week_key = e.week_key
-                WHERE e.source != 'weekly_bonus'
-                  AND e.week_key < ?
-                  AND s.week_key IS NULL
-                ORDER BY e.week_key ASC
-                """,
-                (current_week,),
-            ).fetchall()
-            for week_row in pending:
-                week = week_row["week_key"]
-                winners = conn.execute(
-                    f"""
-                    SELECT e.user_id, SUM(e.amount) AS weekly_xp,
-                           {_reyting_ism_sql()} AS name
-                    FROM xp_events e
-                    LEFT JOIN user_rewards r ON r.user_id = e.user_id
-                    LEFT JOIN users u ON u.user_id = e.user_id
-                    WHERE e.week_key = ? AND e.source != 'weekly_bonus'
-                    GROUP BY e.user_id
-                    HAVING weekly_xp > 0
-                    ORDER BY weekly_xp DESC, e.user_id ASC
-                    LIMIT 3
-                    """,
-                    (week,),
-                ).fetchall()
-
-                for rank, winner in enumerate(winners, start=1):
-                    bonus = WEEKLY_BONUS_XP.get(rank, 0)
-                    if bonus <= 0:
-                        continue
-                    uid = int(winner["user_id"])
-                    already = conn.execute(
-                        "SELECT 1 FROM weekly_bonus_awards WHERE week_key = ? AND user_id = ?",
-                        (week, uid),
-                    ).fetchone()
-                    if already:
-                        continue
-
-                    reward_row = conn.execute(
-                        "SELECT xp, display_name FROM user_rewards WHERE user_id = ?",
-                        (uid,),
-                    ).fetchone()
-                    old_xp = int(reward_row["xp"]) if reward_row else 0
-                    old_name = (reward_row["display_name"] or "") if reward_row else ""
-                    name = old_name or (winner["name"] or "O'quvchi")
-                    new_xp = old_xp + bonus
-                    now = _now()
-
-                    if reward_row:
-                        conn.execute(
-                            "UPDATE user_rewards SET xp = ?, display_name = ?, updated_at = ? "
-                            "WHERE user_id = ?",
-                            (new_xp, name, now, uid),
-                        )
-                    else:
-                        conn.execute(
-                            "INSERT INTO user_rewards "
-                            "(user_id, xp, daily_streak, last_daily_day, display_name, updated_at) "
-                            "VALUES (?, ?, 0, NULL, ?, ?)",
-                            (uid, new_xp, name, now),
-                        )
-
-                    conn.execute(
-                        "INSERT INTO xp_events (user_id, amount, source, week_key, created_at) "
-                        "VALUES (?, ?, 'weekly_bonus', ?, ?)",
-                        (uid, bonus, week, now),
-                    )
-                    conn.execute(
-                        "INSERT INTO weekly_bonus_awards "
-                        "(week_key, user_id, rank, weekly_xp, bonus_xp, created_at) "
-                        "VALUES (?, ?, ?, ?, ?, ?)",
-                        (week, uid, rank, int(winner["weekly_xp"]), bonus, now),
-                    )
-                    info = daraja_malumoti(new_xp)
-                    awards.append(
-                        {
-                            "week_key": week,
-                            "user_id": uid,
-                            "rank": rank,
-                            "weekly_xp": int(winner["weekly_xp"]),
-                            "bonus_xp": bonus,
-                            "total_xp": new_xp,
-                            "level": info["level"],
-                            "unvon": info["unvon"],
-                        }
-                    )
-
-                conn.execute(
-                    "INSERT OR IGNORE INTO weekly_bonus_settlements (week_key, settled_at) "
-                    "VALUES (?, ?)",
-                    (week, _now()),
-                )
-    return awards
-
-
-async def settle_weekly_and_notify(bot) -> int:
-    try:
-        awards = await asyncio.to_thread(settle_weekly_bonuses)
-    except Exception:
-        log.exception("Haftalik bonuslarni hisoblashda xatolik")
-        return 0
-    for award in awards:
-        text = (
-            "🏆 <b>Haftalik reyting yakunlandi!</b>\n\n"
-            f"Siz <b>{esc(award['week_key'])}</b> haftasida "
-            f"<b>{award['rank']}-o'rin</b>ni egalladingiz ({award['weekly_xp']} XP).\n"
-            f"🎁 Haftalik bonus: <b>+{award['bonus_xp']} XP</b>\n\n"
-            f"⭐️ Jami: <b>{award['total_xp']} XP</b> · "
-            f"🏅 <b>{award['level']}-daraja</b> ({esc(award['unvon'])})"
-        )
-        try:
-            await bot.send_message(
-                chat_id=award["user_id"], text=text, parse_mode=ParseMode.HTML
-            )
-        except Exception as exc:
-            log.warning(
-                "Haftalik bonus xabarini yuborib bo'lmadi (%s): %s",
-                award["user_id"],
-                exc,
-            )
-    return len(awards)
-
-
-def _seconds_until_next_monday_settlement() -> float:
-    now = datetime.now(TZ_UZ)
-    target = now.replace(hour=0, minute=5, second=0, microsecond=0)
-    days_ahead = (7 - now.weekday()) % 7
-    target += timedelta(days=days_ahead)
-    if target <= now:
-        target += timedelta(days=7)
-    return max(30.0, (target - now).total_seconds())
-
-
-async def weekly_bonus_loop(application: Application) -> None:
-    await settle_weekly_and_notify(application.bot)
-    while True:
-        await asyncio.sleep(_seconds_until_next_monday_settlement())
-        await settle_weekly_and_notify(application.bot)
-
-
-async def on_startup(application: Application) -> None:
-    application.bot_data["weekly_task"] = asyncio.create_task(
-        weekly_bonus_loop(application)
-    )
-
-
-async def on_shutdown(application: Application) -> None:
-    task = application.bot_data.pop("weekly_task", None)
-    if task is not None:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-
 # --------------------------------------------------------------------------
 # Sessiya (foydalanuvchining joriy testi, xotirada saqlanadi)
 # --------------------------------------------------------------------------
 @dataclass
 class Session:
     subject_id: str
-    mode: str  # "test", "xato", "random" yoki "daily"
+    mode: str  # "test", "xato" yoki "random"
     order: list[str]
     # Aralash (random) rejimlarda har bir savolning o'z fan ID si
     subject_ids: list[str] | None = None
@@ -1127,14 +712,12 @@ class Session:
             return self.subject_ids[index]
         return self.subject_id
 
-    @property
-    def mixed(self) -> bool:
-        return self.subject_id == "random"
-
 
 SESSIONS: dict[int, Session] = {}
 # Parol to'g'ri kiritilgandan keyin ism-familiya so'ralayotgan foydalanuvchilar
 PENDING_NAME: set[int] = set()
+# Kalit so'z izlash rejimida so'rov kutilayotgan foydalanuvchilar
+PENDING_KEYWORD: set[int] = set()
 
 
 # --------------------------------------------------------------------------
@@ -1175,13 +758,11 @@ YORDAM = (
     "5️⃣ Javob variantini bosing\n"
     "6️⃣ Xato bo'lsa — izoh va kalit so'zlarni o'qing\n\n"
     "<b>Bo'limlar</b>\n"
-    "📊 <b>Natijalarim</b> — statistika, XP, daraja va kunlik seriya\n"
-    "🏆 <b>Reyting</b> — haftalik va umumiy reyting\n"
+    "🔍 <b>Kalit so'z</b> — kalit so'zni yozing; qaysi fandagi qaysi savolga tegishli ekani, to'g'ri javob va izoh ko'rsatiladi\n"
     "📕 <b>Xatolarim</b> — xato savollarni qayta ishlash\n"
-    "📅 <b>Kunlik test</b> — fan yoki random; standart va murakkab savollar aralash, har birida daraja yoziladi\n"
-    "🎲 <b>Random</b> — har safar barcha fanlardan yangi 30 ta savol\n\n"
-    "⭐️ <b>Ball (XP):</b> har to'g'ri javob +2 XP, testni yakunlash +5 XP, kunlik testni yakunlash +10 XP va kunlik seriya bonusi.\n"
-    "🏅 <b>Haftalik bonus:</b> haftalik reytingda TOP-3: 🥇 +100 XP, 🥈 +60 XP, 🥉 +40 XP.\n"
+    "🎲 <b>Random</b> — barcha fanlardan tasodifiy savollar\n\n"
+    "⭐️ <b>Ball (XP):</b> har to'g'ri javob +2 XP, testni yakunlash +5 XP.\n"
+    "🏅 <b>Daraja:</b> har 100 XP da yangi daraja.\n"
     "🎓 <b>Sertifikat:</b> testni 85% va undan yuqori natija bilan yakunlasangiz, sertifikat beriladi.\n"
     "🌐 <b>Tasdiqlash:</b> sertifikatdagi QR kod yoki kod orqali Meros Bilim saytida tekshiring.\n"
     "🌐 <b>Sayt:</b> https://legend-917-bot.onrender.com/\n"
@@ -1213,7 +794,7 @@ def menyu_matni(ism: str | None = None) -> str:
         )
     else:
         qatorlar.append(
-            "📚 <b>Fan tanlang</b>, <b>📅 Kunlik test</b> yoki <b>🎲 Random</b> ni bosing."
+            "📚 <b>Fan tanlang</b>, <b>🎲 Random</b> yoki <b>🔍 Kalit so'z</b> ni bosing."
         )
     return "\n".join(qatorlar)
 
@@ -1233,14 +814,8 @@ def menyu_klaviaturasi() -> InlineKeyboardMarkup:
         )
     rows.append(
         [
-            InlineKeyboardButton("📊 Natijalarim", callback_data="results"),
-            InlineKeyboardButton("🏆 Reyting", callback_data="rating"),
-        ]
-    )
-    rows.append(
-        [
-            InlineKeyboardButton("📅 Kunlik test", callback_data="daily"),
             InlineKeyboardButton("🎲 Random", callback_data="random"),
+            InlineKeyboardButton("🔍 Kalit so'z", callback_data="keyword"),
         ]
     )
     rows.append(
@@ -1252,37 +827,144 @@ def menyu_klaviaturasi() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(rows)
 
 
-def daily_menu_matni_va_klaviaturasi(uid: int) -> tuple[str, InlineKeyboardMarkup]:
-    used = daily_used(uid)
-    qolgan = max(0, DAILY_LIMIT - used)
-    qatorlar = [
-        "📅 <b>Kunlik test</b>",
-        "",
-        "Fan tanlang yoki <b>🎲 Random</b> ni bosing — savollar fanlarning istalgan joyidan aralashtirib olinadi. Har bir random urinish oldingisidan farq qiladi.",
-        "📊 Savollar <b>standart</b> va <b>murakkab</b> darajadan aralash bo'ladi; har bir savolda darajasi ko'rsatiladi.",
-        "",
-        f"📊 Kunlik limit: <b>{DAILY_LIMIT}</b> ta savol",
-        f"✅ Ishlatilgan: <b>{used}</b> ta",
-        f"⏳ Qolgan: <b>{qolgan}</b> ta",
-    ]
-    if qolgan == 0:
-        qatorlar.extend(["", "⛔ <b>Bugungi limit tugadi.</b> Ertaga qayta urinib ko'ring."])
+KALIT_SOZ_SORASH = (
+    "🔍 <b>Kalit so'z izlash</b>\n\n"
+    "Kalit so'zni yozib yuboring — qaysi fandagi qaysi savolga tegishli ekanini, "
+    "to'g'ri javobni va izohni topib beraman.\n\n"
+    "Masalan: <code>became friends</code>"
+)
+KALIT_SOZ_NATIJALAR_LIMITI = 5
 
-    rows: list[list[InlineKeyboardButton]] = []
-    subjects = list(SUBJECTS.values())
-    for i in range(0, len(subjects), 2):
-        rows.append(
+
+def _qidiruv_norm(matn: str) -> str:
+    """Qidiruv uchun matnni kichik harflarga o'girib, tinish belgilarini tozalaydi."""
+    s = str(matn or "").casefold()
+    for ch in "ʻʼ‘’`´'":
+        s = s.replace(ch, "")
+    s = re.sub(r"[^\w]+", " ", s, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def kalit_soz_qidir(matn: str) -> tuple[list[tuple[Subject, Question]], int]:
+    """Kalit so'z, savol, variantlar, fan nomi va izoh bo'yicha savollarni qidiradi.
+
+    Qaytaradi: (eng mos savollar ro'yxati, jami topilgan savollar soni).
+    """
+    so_rov = _qidiruv_norm(matn)
+    tokenlar = [t for t in so_rov.split(" ") if len(t) >= 2]
+    if not tokenlar:
+        return [], 0
+
+    natijalar: list[tuple[float, int, int, Subject, Question]] = []
+    for si, subject in enumerate(SUBJECTS.values()):
+        fan_nomi = _qidiruv_norm(subject.nomi)
+        for qi, q in enumerate(subject.savollar):
+            maydonlar = [
+                (5, _qidiruv_norm(" ".join(q.kalit_sozlar))),
+                (3, _qidiruv_norm(q.savol)),
+                (2, _qidiruv_norm(" ".join(q.variantlar))),
+                (2, fan_nomi),
+                (1, _qidiruv_norm(q.izoh)),
+            ]
+            ball = 0.0
+            for ogirlik, maydon in maydonlar:
+                if not maydon:
+                    continue
+                if so_rov in maydon:
+                    ball += ogirlik * 4 + 3
+                elif all(t in maydon for t in tokenlar):
+                    ball += ogirlik * 3
+                else:
+                    mos = [t for t in tokenlar if t in maydon]
+                    if mos:
+                        ball += ogirlik * len(mos) / len(tokenlar)
+            if ball > 0:
+                natijalar.append((ball, si, qi, subject, q))
+
+    natijalar.sort(key=lambda x: (-x[0], x[1], x[2]))
+    return (
+        [(s, q) for _, _, _, s, q in natijalar[:KALIT_SOZ_NATIJALAR_LIMITI]],
+        len(natijalar),
+    )
+
+
+def kalit_soz_javobi(matn: str) -> tuple[str, InlineKeyboardMarkup]:
+    """Kalit so'z bo'yicha tayyor javob matni va klaviaturasini qaytaradi."""
+    topildi, jami = kalit_soz_qidir(matn)
+    klaviatura = InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton("🔍 Boshqa kalit so'z", callback_data="keyword")],
+            [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
+        ]
+    )
+    so_rov = qisqa(matn, 80)
+    if not topildi:
+        qatorlar = [
+            "🔍 <b>Kalit so'z izlash</b>",
+            "",
+            f"❌ «{esc(so_rov)}» bo'yicha savol topilmadi.",
+            "Boshqa kalit so'zni yozib ko'ring (savol, javob yoki izohdagi so'z).",
+        ]
+        namunalar: list[str] = []
+        for subject in SUBJECTS.values():
+            for q in subject.savollar:
+                for k in q.kalit_sozlar:
+                    if k not in namunalar:
+                        namunalar.append(k)
+        if namunalar:
+            qatorlar.extend(
+                [
+                    "",
+                    "🔑 <b>Mavjud kalit so'zlar (namuna):</b>",
+                    esc(", ".join(namunalar[:12])),
+                ]
+            )
+        return "\n".join(qatorlar), klaviatura
+
+    qatorlar = [
+        "🔍 <b>Kalit so'z bo'yicha natija</b>",
+        f"So'rov: <code>{esc(so_rov)}</code>",
+    ]
+    for subject, q in topildi:
+        qatorlar.extend(
             [
-                InlineKeyboardButton(
-                    f"{fan_ikonasi(s)} {qisqa(s.nomi, 24)}",
-                    callback_data=f"dstart:{s.id}",
-                )
-                for s in subjects[i:i + 2]
+                "",
+                "━━━━━━━━━━━━━━",
+                "",
+                f"📚 <b>Fan:</b> {fan_ikonasi(subject)} {esc(subject.nomi)}",
+                f"❓ <b>Savol:</b> {esc(q.savol)}",
+                f"✅ <b>To'g'ri javob:</b> {harf(q.togri)}) {esc(q.variantlar[q.togri])}",
             ]
         )
-    rows.append([InlineKeyboardButton("🎲 Random", callback_data="dstart:random")])
-    rows.append([InlineKeyboardButton("🏠 Bosh menyuga qaytish", callback_data="menu")])
-    return "\n".join(qatorlar), InlineKeyboardMarkup(rows)
+        if q.izoh:
+            qatorlar.extend(
+                [
+                    "",
+                    "💡 <b>Izoh:</b>",
+                    f"<blockquote>{highlight(q.izoh, q.kalit_sozlar)}</blockquote>",
+                ]
+            )
+        if q.kalit_sozlar:
+            qatorlar.append(
+                "🔑 <b>Kalit so'zlar:</b> "
+                + " · ".join(f"<b>{esc(k)}</b>" for k in q.kalit_sozlar)
+            )
+        manba = f"🆔 Savol ID: <code>{esc(q.id)}</code>"
+        if q.raqam is not None:
+            manba += f" · №{q.raqam}"
+        if q.manba:
+            manba += f" · {esc(q.manba)}"
+        qatorlar.append(manba)
+
+    if jami > len(topildi):
+        qatorlar.extend(
+            [
+                "",
+                f"ℹ️ Yana <b>{jami - len(topildi)}</b> ta savol topildi. "
+                "Kalit so'zni aniqroq yozsangiz, kerakli savolni ko'rsataman.",
+            ]
+        )
+    return "\n".join(qatorlar), klaviatura
 
 
 def savol_matni(
@@ -1298,12 +980,8 @@ def savol_matni(
         qatorlar.append("🔁 <i>Xatolar ustida ishlash</i>")
     elif session.mode == "random":
         qatorlar.append("🎲 <i>Random test</i>")
-    elif session.mode == "daily":
-        qatorlar.append("📅 <i>Kunlik test</i>")
 
-    daraja = q.daraja or (
-        "standart" if session.mode in ("random", "daily") else ""
-    )
+    daraja = q.daraja or ("standart" if session.mode == "random" else "")
     if daraja:
         if daraja == "murakkab":
             qatorlar.append("🔥 <i>Daraja: <b>Murakkab</b></i>")
@@ -1377,7 +1055,7 @@ def natija_matni(q: Question, chosen: int) -> str:
 
 def keyingi_klaviaturasi(sid: str, session: Session) -> InlineKeyboardMarkup:
     oxirgi = session.idx + 1 >= len(session.order)
-    label = "🏁 Natijani ko'rish" if oxirgi else "➡️ Keyingi savol"
+    label = "🏁 Yakunlash" if oxirgi else "➡️ Keyingi savol"
     return InlineKeyboardMarkup(
         [[InlineKeyboardButton(label, callback_data=f"next:{sid}:{session.idx}")]]
     )
@@ -1437,147 +1115,6 @@ def xatolar_matni_va_klaviatura(uid: int) -> tuple[str, InlineKeyboardMarkup]:
     ]
     tugmalar.append([InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")])
     return matn, InlineKeyboardMarkup(tugmalar)
-
-
-def xp_qatorlari(uid: int) -> list[str]:
-    stats = reward_stats(uid)
-    info = daraja_malumoti(stats["xp"])
-    qolgan = max(0, info["need"] - info["in_level"])
-    return [
-        f"⭐️ <b>Ball:</b> <b>{stats['xp']} XP</b> · 🏅 <b>{info['level']}-daraja</b> ({esc(info['unvon'])})",
-        f"<code>{progress_bar(info['percent'])}</code>  {info['in_level']}/{info['need']} XP · keyingi darajagacha {qolgan} XP",
-        f"🔥 <b>Kunlik seriya:</b> <b>{stats['daily_streak']} kun</b>",
-    ]
-
-
-def natijalar_matni(uid: int) -> str:
-    with db() as conn:
-        umumiy = conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(correct), 0) AS c, COALESCE(SUM(total), 0) AS t "
-            "FROM results WHERE user_id = ?",
-            (uid,),
-        ).fetchone()
-        fanlar = conn.execute(
-            "SELECT subject_id, COUNT(*) AS n, SUM(correct) AS c, SUM(total) AS t, MAX(id) AS oxirgi "
-            "FROM results WHERE user_id = ? GROUP BY subject_id ORDER BY oxirgi DESC",
-            (uid,),
-        ).fetchall()
-
-    n, c, t = umumiy["n"], umumiy["c"], umumiy["t"]
-    qatorlar = [
-        "📊 <b>Natijalarim</b>",
-        "",
-        "⭐️ <b>Mukofot va daraja</b>",
-        *xp_qatorlari(uid),
-    ]
-    if n == 0:
-        qatorlar.extend(
-            [
-                "",
-                "Hali birorta ham test yakunlanmagan.",
-                "Fan tanlab, testni tugatganingizdan so'ng natijalar shu yerda paydo bo'ladi.",
-            ]
-        )
-        return "\n".join(qatorlar)
-
-    ortacha = foiz_hisobla(c, t)
-    qatorlar.extend(
-        [
-            "",
-            "🎯 <b>Umumiy natija</b>",
-            f"<code>{progress_bar(ortacha)}</code>  <b>{ortacha}%</b>",
-            "",
-            f"✅ To'g'ri javoblar: <b>{c}</b>",
-            f"❌ Xato javoblar: <b>{t - c}</b>",
-            f"📝 Yakunlangan testlar: <b>{n}</b>",
-        ]
-    )
-    if fanlar:
-        qatorlar.extend(["", "📚 <b>Fanlar bo'yicha</b>"])
-    for r in fanlar:
-        if r["subject_id"] == "random":
-            icon, nomi = "🎲", "Random test"
-        else:
-            subject = SUBJECTS.get(r["subject_id"])
-            icon = fan_ikonasi(subject) if subject else "📚"
-            nomi = subject.nomi if subject else r["subject_id"]
-        foiz = foiz_hisobla(r["c"], r["t"])
-        qatorlar.append("")
-        qatorlar.append(f"{icon} <b>{esc(nomi)}</b> — <b>{foiz}%</b>")
-        qatorlar.append(
-            f"<code>{progress_bar(foiz)}</code>  {r['n']} ta test · {r['c']}/{r['t']} to'g'ri"
-        )
-    sertifikatlar = certificate_count(uid)
-    if sertifikatlar:
-        qatorlar.extend(["", f"🎓 Sertifikatlar: <b>{sertifikatlar}</b> ta"])
-    return "\n".join(qatorlar)
-
-
-def _medal(orin: int) -> str:
-    return {1: "🥇", 2: "🥈", 3: "🥉"}.get(orin, f"{orin}.")
-
-
-def reyting_matni(uid: int) -> str:
-    hafta = haftalik_reyting(10)
-    umumiy = umumiy_reyting(5)
-    my_week_xp = foydalanuvchi_haftalik_xp(uid)
-    my_week_rank = haftalik_orin(uid)
-    stats = reward_stats(uid)
-    my_all_rank = umumiy_orin(uid)
-
-    qatorlar = [
-        "🏆 <b>Reyting</b>",
-        "",
-        f"📅 <b>Bu hafta</b> ({_week_key()} dan)",
-    ]
-    if not hafta:
-        qatorlar.append("Hali bu hafta hech kim ball to'plamagan. Birinchi bo'ling!")
-    else:
-        for orin, row in enumerate(hafta, start=1):
-            qatorlar.append(
-                f"{_medal(orin)} {esc(qisqa(row['name'], 24))} — <b>{row['xp']} XP</b>"
-            )
-        if my_week_xp > 0:
-            qatorlar.extend(
-                ["", f"👤 Sizning haftalik o'rningiz: <b>{my_week_rank}-o'rin</b> · {my_week_xp} XP"]
-            )
-        else:
-            qatorlar.extend(
-                ["", "👤 Siz bu hafta hali ball to'plamadingiz. Test yechib reytingga kiring!"]
-            )
-
-    qatorlar.extend(
-        [
-            "",
-            "🎁 <b>Haftalik bonuslar (har dushanba):</b>",
-            "🥇 1-o'rin: <b>+100 XP</b>",
-            "🥈 2-o'rin: <b>+60 XP</b>",
-            "🥉 3-o'rin: <b>+40 XP</b>",
-        ]
-    )
-
-    oxirgi_hafta, oxirgi_avards = oxirgi_hafta_avards()
-    if oxirgi_avards:
-        qatorlar.extend(["", f"🏁 <b>O'tgan hafta g'oliblari</b> ({oxirgi_hafta}):"])
-        for row in oxirgi_avards:
-            qatorlar.append(
-                f"{_medal(int(row['rank']))} {esc(qisqa(row['name'], 24))} — "
-                f"<b>+{row['bonus_xp']} XP</b> ({row['weekly_xp']} XP)"
-            )
-
-    qatorlar.extend(["", "🌟 <b>Umumiy reyting</b> (TOP-5)"])
-    if not umumiy:
-        qatorlar.append("Hali reyting bo'sh.")
-    else:
-        for orin, row in enumerate(umumiy, start=1):
-            qatorlar.append(
-                f"{_medal(orin)} {esc(qisqa(row['name'], 24))} — <b>{row['xp']} XP</b>"
-            )
-    if my_all_rank > 0:
-        qatorlar.extend(
-            ["", f"👤 Umumiy o'rningiz: <b>{my_all_rank}-o'rin</b> · {stats['xp']} XP"]
-        )
-    return "\n".join(qatorlar)
 
 
 # --------------------------------------------------------------------------
@@ -1648,6 +1185,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     SESSIONS.pop(user.id, None)
     PENDING_NAME.discard(user.id)
+    PENDING_KEYWORD.discard(user.id)
     logout_user(user.id)
     await update.message.reply_text(PAROL_SORASH, parse_mode=ParseMode.HTML)
 
@@ -1721,14 +1259,23 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=menyu_klaviaturasi(),
             parse_mode=ParseMode.HTML,
         )
-    else:
+        return
+
+    if user.id in PENDING_KEYWORD:
+        javob, kb = kalit_soz_javobi(text)
         await update.message.reply_text(
-            "💡 <b>Eslatma</b>\n\n"
-            "Savollarga javob berish uchun tugmalardan foydalaning.\n"
-            "Menyuni qayta ochish uchun /start ni bosing.",
-            reply_markup=menyu_klaviaturasi(),
-            parse_mode=ParseMode.HTML,
+            javob, reply_markup=kb, parse_mode=ParseMode.HTML
         )
+        return
+
+    await update.message.reply_text(
+        "💡 <b>Eslatma</b>\n\n"
+        "Savollarga javob berish uchun tugmalardan foydalaning.\n"
+        "Kalit so'z bo'yicha savol topish uchun 🔍 Kalit so'z tugmasini bosing.\n"
+        "Menyuni qayta ochish uchun /start ni bosing.",
+        reply_markup=menyu_klaviaturasi(),
+        parse_mode=ParseMode.HTML,
+    )
 
 
 async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1763,16 +1310,6 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await query.answer("Bu savol eskirgan.", show_alert=True)
         return
 
-    if session.mode == "daily" and daily_used(uid) >= DAILY_LIMIT:
-        await query.answer(
-            f"Bugungi kunlik limit ({DAILY_LIMIT} ta) tugadi. Ertaga davom eting.",
-            show_alert=True,
-        )
-        SESSIONS.pop(uid, None)
-        matn, kb = daily_menu_matni_va_klaviaturasi(uid)
-        await edit_or_send(query, matn, kb)
-        return
-
     await query.answer()
     session.answered = True
 
@@ -1783,9 +1320,6 @@ async def on_answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     else:
         session.wrong += 1
         add_mistake(uid, cur_sid, q.id)
-
-    if session.mode == "daily":
-        add_daily_usage(uid)
 
     matn = savol_matni(subject, session, q, opt) + natija_matni(q, opt)
     await edit_or_send(query, matn, keyingi_klaviaturasi(session.subject_id, session))
@@ -1977,7 +1511,6 @@ async def yakunlash(query, session: Session) -> None:
                 [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
             ]
     else:
-        save_result(uid, result_sid, correct, total)
         ism = get_user_full_name(uid) or getattr(
             query.from_user, "full_name", None
         ) or getattr(query.from_user, "first_name", None) or "O'quvchi"
@@ -1996,13 +1529,6 @@ async def yakunlash(query, session: Session) -> None:
             title = "🎲 <b>Random test yakunlandi!</b>"
             icon = "🎲"
             nomi = "Random test"
-        elif mode == "daily":
-            title = "📅 <b>Kunlik test yakunlandi!</b>"
-            if is_mixed:
-                icon, nomi = "🎲", "Kunlik test · Random"
-            else:
-                icon = fan_ikonasi(subject) if subject else "📚"
-                nomi = subject.nomi if subject else result_sid
         else:
             title = "🏁 <b>Test yakunlandi!</b>"
             icon = fan_ikonasi(subject) if subject else "📚"
@@ -2022,32 +1548,17 @@ async def yakunlash(query, session: Session) -> None:
             f"✅ To'g'ri: <b>{correct}</b>",
             f"❌ Xato: <b>{total - correct}</b>",
             f"📝 Jami: <b>{total}</b>",
+            "",
+            f"⭐️ <b>+{reward['earned']} XP</b> · Jami: <b>{reward['total_xp']} XP</b>",
+            f"<i>to'g'ri javoblar +{reward['correct_xp']}, "
+            f"yakunlash +{reward['completion_bonus']}</i>",
+            f"🏅 <b>{reward['level_after']}-daraja</b> "
+            f"({esc(reward['level_info']['unvon'])})"
+            + (" · 🎉 <b>Yangi daraja!</b>" if reward["leveled_up"] else ""),
+            "",
+            f"💬 <i>{baho(foiz)}</i>",
+            "",
         ]
-        if mode == "daily":
-            used = min(daily_used(uid), DAILY_LIMIT)
-            qatorlar.append(f"📊 Bugungi limit: <b>{used}/{DAILY_LIMIT}</b>")
-
-        bonus_matni = (
-            f"to'g'ri javoblar +{reward['correct_xp']}, "
-            f"yakunlash +{reward['completion_bonus']}"
-        )
-        if reward["daily_bonus"]:
-            bonus_matni += f", kunlik +{reward['daily_bonus']}"
-        if reward["streak_bonus"]:
-            bonus_matni += f", seriya +{reward['streak_bonus']}"
-        qatorlar.extend(
-            [
-                "",
-                f"⭐️ <b>+{reward['earned']} XP</b> · Jami: <b>{reward['total_xp']} XP</b>",
-                f"<i>{bonus_matni}</i>",
-                f"🏅 <b>{reward['level_after']}-daraja</b> "
-                f"({esc(reward['level_info']['unvon'])})"
-                + (" · 🎉 <b>Yangi daraja!</b>" if reward["leveled_up"] else ""),
-            ]
-        )
-        if mode == "daily":
-            qatorlar.append(f"🔥 <b>Kunlik seriya:</b> <b>{reward['streak']} kun</b>")
-        qatorlar.extend(["", f"💬 <i>{baho(foiz)}</i>", ""])
 
         if sertifikat_bor:
             qatorlar.extend(
@@ -2065,14 +1576,6 @@ async def yakunlash(query, session: Session) -> None:
             tugmalar = [
                 [InlineKeyboardButton("🔁 Yana random", callback_data="random")],
                 [InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")],
-            ]
-        elif mode == "daily":
-            tugmalar = [
-                [InlineKeyboardButton("📅 Yana kunlik test", callback_data="daily")],
-                [
-                    InlineKeyboardButton("📕 Xatolarim", callback_data="mistakes"),
-                    InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu"),
-                ],
             ]
         else:
             tugmalar = [
@@ -2097,6 +1600,7 @@ async def on_subject(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
 
     uid = query.from_user.id
+    PENDING_KEYWORD.discard(uid)
     sid = query.data.split(":", 1)[1]
     subject = SUBJECTS.get(sid)
     if subject is None:
@@ -2130,6 +1634,7 @@ async def on_mistake_subject(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     uid = query.from_user.id
+    PENDING_KEYWORD.discard(uid)
     sid = query.data.split(":", 1)[1]
     subject = SUBJECTS.get(sid)
     ids = [qid for qid in mistake_ids(uid, sid) if (sid, qid) in QUESTIONS]
@@ -2166,8 +1671,7 @@ def _aralash_savollar(
     Random tanlov fanlarning istalgan joyidan bo'ladi. `exclude` ichidagi
     savollar iloji boricha chiqarib tashlanadi — shunda har bir random test
     oldingisidan farq qiladi. Agar limit bir nechta fanni qamrab olishga
-    yetarli bo'lsa (masalan, kunlik randomda 20 ta), har bir fandan kamida
-    bitta savol tushishi kafolatlanadi.
+    yetarli bo'lsa, har bir fandan kamida bitta savol tushishi kafolatlanadi.
     """
     all_pairs = [(s.id, q.id) for s in SUBJECTS.values() for q in s.savollar]
     pairs = [p for p in all_pairs if p not in exclude] if exclude else list(all_pairs)
@@ -2263,6 +1767,7 @@ async def on_random(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     uid = query.from_user.id
+    PENDING_KEYWORD.discard(uid)
     sids, order = _aralash_savollar(RANDOM_TEST_SIZE, exclude=LAST_RANDOM.get(uid))
     if not order:
         await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
@@ -2285,75 +1790,6 @@ async def on_random(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
-async def on_daily_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """📅 Kunlik test: fan tanlash ekrani (Random va Bosh menyu bilan)."""
-    query = update.callback_query
-    if not await ensure_authorized(query):
-        return
-
-    uid = query.from_user.id
-    SESSIONS.pop(uid, None)
-    await query.answer()
-    matn, kb = daily_menu_matni_va_klaviaturasi(uid)
-    await edit_or_send(query, matn, kb)
-
-
-async def on_daily_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Kunlik testni boshlash: tanlangan fan yoki random, limit — 20 ta savol."""
-    query = update.callback_query
-    if not await ensure_authorized(query):
-        return
-
-    uid = query.from_user.id
-    target = query.data.split(":", 1)[1]
-    qolgan = daily_remaining(uid)
-
-    if qolgan <= 0:
-        await query.answer(
-            f"Bugungi kunlik limit ({DAILY_LIMIT} ta) tugadi. Ertaga qayta urinib ko'ring.",
-            show_alert=True,
-        )
-        matn, kb = daily_menu_matni_va_klaviaturasi(uid)
-        await edit_or_send(query, matn, kb)
-        return
-
-    if target == "random":
-        sids, order = _aralash_savollar(qolgan, exclude=LAST_RANDOM.get(uid))
-        if not order:
-            await query.answer("Hozircha savollar qo'shilmagan.", show_alert=True)
-            return
-        LAST_RANDOM[uid] = set(zip(sids, order))
-        session = Session(
-            subject_id="random", mode="daily", order=order, subject_ids=sids
-        )
-    else:
-        subject = SUBJECTS.get(target)
-        if subject is None:
-            await query.answer("Bu fan topilmadi.", show_alert=True)
-            matn, kb = daily_menu_matni_va_klaviaturasi(uid)
-            await edit_or_send(query, matn, kb)
-            return
-        ids = [q.id for q in subject.savollar]
-        random.shuffle(ids)
-        ids = ids[:qolgan]
-        if not ids:
-            await query.answer("Bu fanda savollar yo'q.", show_alert=True)
-            return
-        session = Session(subject_id=target, mode="daily", order=ids)
-
-    SESSIONS[uid] = session
-    await query.answer("📅 Kunlik test boshlandi!")
-
-    first_sid = session.sid_at(0)
-    first_subject = SUBJECTS[first_sid]
-    q = QUESTIONS[(first_sid, session.order[0])]
-    await edit_or_send(
-        query,
-        savol_matni(first_subject, session, q),
-        savol_klaviaturasi(session.subject_id, session, q),
-    )
-
-
 async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     data = query.data
@@ -2362,6 +1798,7 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if data == "logout":
         SESSIONS.pop(uid, None)
         PENDING_NAME.discard(uid)
+        PENDING_KEYWORD.discard(uid)
         logout_user(uid)
         await query.answer()
         await edit_or_send(
@@ -2379,28 +1816,24 @@ async def on_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if data == "menu":
         SESSIONS.pop(uid, None)
+        PENDING_KEYWORD.discard(uid)
         await edit_or_send(
             query, menyu_matni(foydalanuvchi_ismi(query.from_user)), menyu_klaviaturasi()
         )
-    elif data == "results":
+    elif data == "keyword":
+        SESSIONS.pop(uid, None)
+        PENDING_KEYWORD.add(uid)
         await edit_or_send(
             query,
-            natijalar_matni(uid),
+            KALIT_SOZ_SORASH,
             InlineKeyboardMarkup(
                 [[InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")]]
             ),
         )
     elif data == "mistakes":
+        PENDING_KEYWORD.discard(uid)
         matn, kb = xatolar_matni_va_klaviatura(uid)
         await edit_or_send(query, matn, kb)
-    elif data == "rating":
-        await edit_or_send(
-            query,
-            reyting_matni(uid),
-            InlineKeyboardMarkup(
-                [[InlineKeyboardButton("🏠 Bosh menyu", callback_data="menu")]]
-            ),
-        )
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2510,13 +1943,7 @@ def main() -> None:
         print("XATO: BOT_TOKEN yaroqsiz yoki bekor qilingan.")
         sys.exit(1)
 
-    app = (
-        Application.builder()
-        .token(config.BOT_TOKEN)
-        .post_init(on_startup)
-        .post_shutdown(on_shutdown)
-        .build()
-    )
+    app = Application.builder().token(config.BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_help))
@@ -2526,11 +1953,9 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(on_subject, pattern=r"^subj:"))
     app.add_handler(CallbackQueryHandler(on_mistake_subject, pattern=r"^mist:"))
     app.add_handler(CallbackQueryHandler(on_random, pattern=r"^random$"))
-    app.add_handler(CallbackQueryHandler(on_daily_menu, pattern=r"^daily$"))
-    app.add_handler(CallbackQueryHandler(on_daily_start, pattern=r"^dstart:"))
     app.add_handler(
         CallbackQueryHandler(
-            on_menu_buttons, pattern=r"^(menu|results|mistakes|rating|logout)$"
+            on_menu_buttons, pattern=r"^(menu|keyword|mistakes|logout)$"
         )
     )
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
