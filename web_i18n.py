@@ -100,8 +100,8 @@ TEXT: dict[str, dict[str, str]] = {
         # SEO, navigatsiya, rasmiy belgi
         "seo_description": (
             "Meros Bilim — Ingliz tili, Dinshunoslik, Falsafa va Iqtisodiy nazariya "
-            "fanlaridan (oʻzbek va rus tillarida) onlayn testlar, 85% va undan yuqori "
-            "natijaga rasmiy sertifikat hamda sertifikatlarni tekshirish xizmati."
+            "fanlaridan onlayn testlar, 85% va undan yuqori natijaga rasmiy sertifikat "
+            "hamda sertifikatlarni tekshirish xizmati."
         ),
         "verified_title": "Rasmiy sayt",
         "nav_home": "Bosh sahifa",
@@ -144,8 +144,8 @@ TEXT: dict[str, dict[str, str]] = {
             "ishlaydi va yutuqlarini rasmiy sertifikat bilan tasdiqlaydi."
         ),
         "about_facts_aria": "Asosiy koʻrsatkichlar",
-        "about_fact1_title": "8 ta fan",
-        "about_fact1_text": "1334 savol: ingliz tili, dinshunoslik, falsafa va iqtisodiy nazariya (oʻzbek va rus tillarida)",
+        "about_fact1_title": "5 ta fan",
+        "about_fact1_text": "734 savol: ingliz tili, dinshunoslik, falsafa va iqtisodiy nazariya",
         "about_fact2_title": "🔍 Kalit so'z",
         "about_fact2_text": "Kalit so'z bo'yicha fan, savol, to'g'ri javob va izoh ko'rsatiladi",
         "about_fact3_title": "85%+",
@@ -164,7 +164,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "Nimalarni taklif qilamiz?",
         "about_offer_1": (
-            "Barcha fanlardan 1334 ta test — har bir javobdan soʻng izoh va kalit soʻzlar bilan."
+            "Barcha fanlardan 734 ta test — har bir javobdan soʻng izoh va kalit soʻzlar bilan."
         ),
         "about_offer_2": (
             "📕 Xatolarim — xato qilingan savollarni qayta ishlash; toʻgʻri javob bersangiz, "
@@ -295,13 +295,13 @@ TEXT: dict[str, dict[str, str]] = {
         "unknown_subject": "Неизвестный предмет",
         "subject_ingliz": "Английский язык (60-70)",
         "subject_ingliz_48soat": "Английский язык (48 часов)",
-        "subject_dinshunoslik": "Религиоведение (узб.)",
+        "subject_dinshunoslik": "Религиоведение",
         "subject_religiovedenie": "Религиоведение (рус.)",
         "subject_amaliy_matematika": "Прикладная математика 1",
-        "subject_falsafa": "Философия (узб.)",
+        "subject_falsafa": "Философия",
         "subject_filosofiya": "Философия (рус.)",
         "subject_iakt": "ИАКТТ-2026",
-        "subject_iqtisodiyot": "Экономическая теория (узб.)",
+        "subject_iqtisodiyot": "Экономическая теория",
         "subject_ekonomicheskaya": "Экономическая теория (рус.)",
         "subject_random": "Смешанный тест",
         "reason_random": (
@@ -312,8 +312,8 @@ TEXT: dict[str, dict[str, str]] = {
         # SEO, навигация, официальный знак
         "seo_description": (
             "Meros Bilim — онлайн-тесты по религиоведению, философии, экономической теории "
-            "(на узбекском и русском языках) и английскому языку, официальные сертификаты "
-            "при результате от 85% и сервис проверки сертификатов."
+            "и английскому языку, официальные сертификаты при результате от 85% "
+            "и сервис проверки сертификатов."
         ),
         "verified_title": "Официальный сайт",
         "nav_home": "Главная",
@@ -355,8 +355,8 @@ TEXT: dict[str, dict[str, str]] = {
             "над ошибками и подтверждают достижения официальным сертификатом."
         ),
         "about_facts_aria": "Основные показатели",
-        "about_fact1_title": "8 предметов",
-        "about_fact1_text": "1334 вопроса: религиоведение, философия, экономическая теория (на узбекском и русском) и английский язык",
+        "about_fact1_title": "5 предметов",
+        "about_fact1_text": "734 вопроса: английский язык, религиоведение, философия и экономическая теория",
         "about_fact2_title": "🔍 Ключевое слово",
         "about_fact2_text": "По ключевому слову показываются предмет, вопрос, правильный ответ и пояснение",
         "about_fact3_title": "85%+",
@@ -375,7 +375,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "Что мы предлагаем?",
         "about_offer_1": (
-            "Тесты по всем предметам — 1334 вопроса с пояснением и ключевыми словами после каждого ответа."
+            "Тесты по всем предметам — 734 вопроса с пояснением и ключевыми словами после каждого ответа."
         ),
         "about_offer_2": (
             "📕 Мои ошибки — повторная работа над неверными вопросами; после правильного ответа "
@@ -505,13 +505,13 @@ TEXT: dict[str, dict[str, str]] = {
         "unknown_subject": "Unknown subject",
         "subject_ingliz": "English (60-70)",
         "subject_ingliz_48soat": "English (48 hours)",
-        "subject_dinshunoslik": "Religious studies (Uzbek)",
+        "subject_dinshunoslik": "Religious studies",
         "subject_religiovedenie": "Religious studies (Russian)",
         "subject_amaliy_matematika": "Applied mathematics 1",
-        "subject_falsafa": "Philosophy (Uzbek)",
+        "subject_falsafa": "Philosophy",
         "subject_filosofiya": "Philosophy (Russian)",
         "subject_iakt": "IAKTT-2026",
-        "subject_iqtisodiyot": "Economic theory (Uzbek)",
+        "subject_iqtisodiyot": "Economic theory",
         "subject_ekonomicheskaya": "Economic theory (Russian)",
         "subject_random": "Mixed test",
         "reason_random": (
@@ -521,9 +521,9 @@ TEXT: dict[str, dict[str, str]] = {
         "reason_subject": "Awarded for completing the {subject} test with a score of {percent}%.",
         # SEO, navigation, official badge
         "seo_description": (
-            "Meros Bilim — online tests in religious studies, philosophy and economic theory "
-            "(in Uzbek and Russian) and English, official certificates for scores of 85% or "
-            "higher, and a certificate verification service."
+            "Meros Bilim — online tests in religious studies, philosophy, economic theory "
+            "and English, official certificates for scores of 85% or higher, and a "
+            "certificate verification service."
         ),
         "verified_title": "Official website",
         "nav_home": "Home",
@@ -565,8 +565,8 @@ TEXT: dict[str, dict[str, str]] = {
             "mistakes and confirm their achievements with an official certificate."
         ),
         "about_facts_aria": "Key facts",
-        "about_fact1_title": "8 subjects",
-        "about_fact1_text": "1,334 questions: religious studies, philosophy, economic theory (in Uzbek and Russian) and English",
+        "about_fact1_title": "5 subjects",
+        "about_fact1_text": "734 questions: English, religious studies, philosophy and economic theory",
         "about_fact2_title": "🔍 Keyword",
         "about_fact2_text": "Keyword search shows the subject, question, correct answer and explanation",
         "about_fact3_title": "85%+",
@@ -585,7 +585,7 @@ TEXT: dict[str, dict[str, str]] = {
         ),
         "about_what_title": "What we offer",
         "about_offer_1": (
-            "Tests in every subject — 1,334 questions with an explanation and key words after every answer."
+            "Tests in every subject — 734 questions with an explanation and key words after every answer."
         ),
         "about_offer_2": (
             "📕 My mistakes — revisit questions you got wrong; answer correctly and the question "

@@ -32,7 +32,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 ### Dizayn va profil
 
 - Xabarlar Telegram HTML formatida: sarlavhalar, `blockquote` izohlar, monospace jarayon chizig'i va belgilangan variantlar.
-- Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili (60-70) va Ingliz tili (48 soat), 🕌 Dinshunoslik va Dinshunoslik (ru), 🦉 Falsafa va Falsafa (ru), 📈 Iqtisodiy nazariya va Iqtisodiy nazariya (ru).
+- Har bir fan o'z ikonkasi bilan: 🇬🇧 Ingliz tili (60-70) va Ingliz tili (48 soat), 🕌 Dinshunoslik, 🦉 Falsafa, 📈 Iqtisodiy nazariya.
 - Bot profili: nomi `Meros Bilim`, tavsif, `/start` va `/help` buyruqlari hamda Meros Bilim logotipi (`assets/avatar.png`) — parol yoki eski brendga aloqador matnsiz.
 - Sertifikat rasmi `certificate.py` tomonidan chiziladi: `assets/certificate_base.png` shabloni (1536×1024), ism-familiya va sana uchun `DejaVu Serif Bold` shrifti (ism va familyaning bosh harflari aniq katta harflar bo'lib ko'rinadi), `assets/signature.png` imzosi, imzo yonida ko'k rasmiy muhr (pechat: ikki halqa, «MEROS BILIM», «RASMIY SERTIFIKAT», yulduzchalar va «MB» monogrammasi), pastki chap burchakda QR kod va `MB-XXXXX-XXXXX` sertifikat raqami. Rasm yaratib bo'lmasa, xuddi shu ma'lumotlar bilan matnli sertifikat yuboriladi. Sertifikat matnida "xalqaro" yoki shunga o'xshash daraja so'zlari ishlatilmaydi.
 - Sana sertifikatda asl serif uslubida (shrift, o'lcham va rang o'zgarmaydi); faqat har bir sertifikat raqami uchun joyi `±24` piksel o'ngga yoki chapga va `±2` piksel yuqori/pastga suriladi. Sana qiymatining o'zi (masalan `26.12.2026`) o'zgarmaydi va yozuv "SANA / DATE" chizig'i hamda bezaklar ichida qoladi; bir xil sertifikat har doim bir xil ko'rinadi. Muhr ham har sertifikatda bir oz boshqa burchakka ( `±8°` ) burilgan bo'ladi.
@@ -46,7 +46,7 @@ Telegram bot: [@legend_917_bot](https://t.me/legend_917_bot)
 Bot bilan bir jarayonda, Render bergan `PORT` da Meros Bilim logotipli tekshiruv sayti ham ishlaydi:
 
 - `https://legend-917-bot.onrender.com/` — bosh sahifa: logotip, sertifikat kodini kiritish maydoni, sertifikat ko'rinishi, "Haqiqiylik / Sabab va sana / Tezkor QR" ma'lumot kartalari, yuqorida **"Biz haqimizda"** havolasi, kunduzgi/tungi rejim tugmasi va uch til tanlagichi.
-- `https://legend-917-bot.onrender.com/about` — **"Biz haqimizda"** sahifasi: MB logotipi bosilganda ochiladi (`/haqimizda` va `/biz-haqimizda` ham shu sahifaga olib boradi). Rasmiy uslubda: platforma haqida ma'lumot, `8 ta fan`, `1334 savol`, `85%+`, `24/7` ko'rsatkichlari, imkoniyatlar roʻyxati, sertifikat berish qoidalari, tekshirish tartibi, xavfsizlik va rasmiy maʼlumotlar (`@legend_917_bot`, `@cs_legenda`, sayt manzili). Sahifa uch tilda ham ishlaydi (`/about?lang=ru`, `/about?lang=en`) va yuqorida "← Bosh sahifa" havolasi bor.
+- `https://legend-917-bot.onrender.com/about` — **"Biz haqimizda"** sahifasi: MB logotipi bosilganda ochiladi (`/haqimizda` va `/biz-haqimizda` ham shu sahifaga olib boradi). Rasmiy uslubda: platforma haqida ma'lumot, `5 ta fan`, `734 savol`, `85%+`, `24/7` ko'rsatkichlari, imkoniyatlar roʻyxati, sertifikat berish qoidalari, tekshirish tartibi, xavfsizlik va rasmiy maʼlumotlar (`@legend_917_bot`, `@cs_legenda`, sayt manzili). Sahifa uch tilda ham ishlaydi (`/about?lang=ru`, `/about?lang=en`) va yuqorida "← Bosh sahifa" havolasi bor.
 - **Qoʻllab-quvvatlash bloki** (barcha sahifalarda, pastda): `Telegram` tugmasi avval rasmiy botni (`https://t.me/legend_917_bot`) yangi oynada ochadi, shu zahoti saytda ishlab chiqaruvchi bilan bogʻlanish havolasi — `@cs_legenda` (`https://t.me/cs_legenda`) paydo boʻladi. Tanlov brauzerda (`localStorage`, `mb_support_clicked`) eslab qolinadi; JavaScript oʻchirilgan boʻlsa, `@cs_legenda` `<noscript>` orqali baribir koʻrsatiladi. Bot menyusidagi `/help` matnida ham sayt va ishlab chiqaruvchi koʻrsatilgan.
 - Sayt tepasida `UZB`, `RUS`, `ING` til tanlagichi bor: `UZB` — yangi o'zbek (lotin) tili, `RUS` — ruscha, `ING` — inglizcha. Til `?lang=uz`, `?lang=ru`, `?lang=en` orqali tanlanadi (standart — o'zbekcha); tanlangan til bosh sahifa, "Biz haqimizda", natija, xato sahifalari va forma yuborishda saqlanadi, natija sahifasida sertifikat kodi ham til almashtirganda yo'qolmaydi.
 - `https://legend-917-bot.onrender.com/verify?code=MB-NAMUN-A0001` — sertifikat tekshiruv natijasini ko'rish (QR ham shu manzilga olib boradi); ruscha va inglizcha uchun `&lang=ru` yoki `&lang=en` qo'shiladi.
@@ -121,18 +121,15 @@ Private repo bo'lsa, avval Render Dashboard'da GitHub akkauntini ulab, repo'ga r
 
 ## Savollar bazasi — `tests.json`
 
-Hozir `tests.json` ichida 8 ta fan va jami 1334 ta savol bor. Baza foydalanuvchi yuborgan `tashlangan_8_pdf_1334_javob_opencode.json` fayli (8 ta PDF ning tekshirilgan javoblari, izohlari va kalit so'zlari) asosida to'ldirilgan:
+Hozir `tests.json` ichida 5 ta fan va jami 734 ta savol bor. Baza foydalanuvchi yuborgan `tashlangan_8_pdf_1334_javob_opencode.json` fayli asosida to'ldirilgan; rus tilidagi 3 ta test to'plami (Religiovedenie, Filosofiya, Экономическая теория — 600 savol) foydalanuvchi iltimosiga ko'ra olib tashlangan:
 
 - **Ingliz tili (60-70)** (`ingliz`) — 108 ta savol, manba `Final 60 70.pdf`;
 - **Ingliz tili (48 soat)** (`ingliz_48soat`) — 100 ta savol, manba `Final test for 48 hours.pdf`;
 - **Dinshunoslik** (`dinshunoslik`) — 126 ta savol, manba `dinshunoslik.pdf`;
-- **Dinshunoslik (ru)** (`religiovedenie`) — 200 ta savol, manba `Religiovedenie_200.pdf`;
 - **Falsafa** (`falsafa`) — 200 ta savol, manba `Falsafa.pdf`;
-- **Falsafa (ru)** (`filosofiya`) — 200 ta savol, manba `Filosofiya_200.pdf`;
-- **Iqtisodiy nazariya** (`iqtisodiyot`) — 200 ta savol, manba `Iqtisodiyot_nazariyasi_1.pdf`;
-- **Iqtisodiy nazariya (ru)** (`ekonomicheskaya`) — 200 ta savol, manba `Экономическая теория 1.pdf`.
+- **Iqtisodiy nazariya** (`iqtisodiyot`) — 200 ta savol, manba `Iqtisodiyot_nazariyasi_1.pdf`.
 
-Har bir savolning `id` si manba JSON dagi global raqam (`1`–`1334`), `raqam` i PDF dagi savol raqami, `manba` i esa PDF fayl nomi. Daraja hozircha barcha savollarda `standart`. Manba bazada 4 ta savol matni turli variantlar bilan ikki marta uchraydi — ularning barchasi saqlangan.
+Har bir savolning `id` si manba JSON dagi global raqam, `raqam` i PDF dagi savol raqami, `manba` i esa PDF fayl nomi. Daraja hozircha barcha savollarda `standart`. Manba bazada 2 ta savol matni (`Substansiya nima?`) turli variantlar bilan ikki marta uchraydi — ikkalasi ham saqlangan. Qolgan barcha savollar va izohlar o'zbek tilida (ingliz tili fanining savollari inglizcha).
 
 Har bir savol 4 ta variantdan iborat. Tuzilishi quyidagicha:
 
